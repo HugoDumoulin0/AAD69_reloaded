@@ -28,13 +28,14 @@ for chemin in (CODE_ROOT, MODULES):
 from flask import Flask, Response, abort, redirect, render_template, request, url_for  # noqa: E402
 
 from aad69.analyse import analyser_texte, stanza_disponible  # noqa: E402
+from aad69.anaphores import Resolution  # noqa: E402
 from aad69.comparaison import proximite, vecteur_pi  # noqa: E402
-from aad69.conllu import lire_conllu_texte  # noqa: E402
+from aad69.conllu import Phrase, lire_conllu_texte  # noqa: E402
 from aad69.extraction_grew import GrewAbsent  # noqa: E402
 from aad69.modele import CASES  # noqa: E402
+from aad69.pipeline import LINGUISTE_DISPONIBLE, Resultats, executer  # noqa: E402
 from aad69.reference import charger_enonces_texte, charger_relations_texte  # noqa: E402
 from aad69.reglages import CATALOGUE, Reglages  # noqa: E402
-from aad69.pipeline import LINGUISTE_DISPONIBLE, executer  # noqa: E402
 from interface import tables  # noqa: E402
 from interface.etat import EXEMPLES, Etat  # noqa: E402
 from interface.export import zip_resultats  # noqa: E402
@@ -119,6 +120,60 @@ def _resume_corpus(e: Etat) -> dict[str, int | str]:
         "source": e.source or "Aucun corpus",
         "conllu": bool(e.conllu),
     }
+
+
+def _options_antecedents(phrases: list[Phrase], sent_id: str, mot_id: int,
+                         resolution: Resolution) -> list[dict[str, str]]:
+    """Associe les candidats ambigus aux noms réels que l'analyste peut sélectionner."""
+    candidats = {candidat.casefold() for candidat in resolution.candidats}
+    composantes = {part.strip() for candidat in candidats for part in candidat.split(" et ")}
+    par_id = {phrase.sent_id: phrase for phrase in phrases}
+    from aad69.linguiste import candidats as noms_candidats
+    options = []
+    for phrase_id, candidat_id, _ in noms_candidats(phrases, sent_id, avant=2):
+        if phrase_id == sent_id and candidat_id >= mot_id:
+            continue
+        phrase = par_id[phrase_id]
+        mot = phrase.mots[candidat_id]
+        if not {mot.lemme.casefold(), mot.forme.casefold()}.intersection(composantes):
+            continue
+        options.append({
+            "cle": f"{phrase_id}|{candidat_id}",
+            "forme": mot.forme,
+            "phrase": phrase.texte,
+        })
+    return options
+
+
+def _anaphores_pour_affichage(e: Etat, res: Resultats) -> list[dict]:
+    """Ajoute au tableau les phrases, le texte source et les choix d'antécédent."""
+    lignes = tables.table_anaphores(res)
+    phrases_par_discours = e.phrases or {}
+    for ligne in lignes:
+        discours, sent_id, mot_id = ligne["discours"], ligne["phrase"], ligne["mot"]
+        phrases = phrases_par_discours.get(discours, [])
+        index_phrase = next((i for i, phrase in enumerate(phrases) if phrase.sent_id == sent_id), None)
+        if index_phrase is None:
+            ligne.update(contexte=[], enonces_extraits=[], options_antecedents=[], texte_phrase="")
+            continue
+
+        phrase_courante = phrases[index_phrase]
+        ligne["contexte"] = [
+            {"texte": phrase.texte, "courante": phrase.sent_id == sent_id}
+            for phrase in phrases[max(0, index_phrase - 1):index_phrase + 2]
+        ]
+        ligne["enonces_extraits"] = [
+            {"indice": enonce.indice, "resume": tables.resume(enonce)}
+            for enonce in res.corpus.enonces
+            if enonce.discours == discours and enonce.source.startswith(f"{sent_id}:")
+        ]
+        resolution = res.corpus.anaphores.get(discours, {}).get((sent_id, mot_id))
+        ligne["options_antecedents"] = (
+            _options_antecedents(phrases, sent_id, mot_id, resolution)
+            if resolution and resolution.statut == "ambiguë" else []
+        )
+        ligne["texte_phrase"] = phrase_courante.texte
+    return lignes
 
 
 def creer_app(mode_developpement: bool = False) -> Flask:
@@ -233,10 +288,15 @@ def creer_app(mode_developpement: bool = False) -> Flask:
     @app.post("/corpus/conllu")
     def corpus_conllu():
         """Lit les fichiers CoNLL-U déposés et charge leurs phrases dans l'état."""
+        fichiers = [f for f in request.files.getlist("fichiers") if f.filename]
+        for f in fichiers:
+            if Path(f.filename).suffix.lower() != ".conllu":
+                etat().dire("erreur", f"{f.filename} : extension attendue .conllu "
+                            "(les textes bruts passent par l'onglet « Textes »).")
+                return redirect(url_for("corpus", mode="conllu"))
         if not LINGUISTE_DISPONIBLE:
             etat().dire("info", "Le chargement CoNLL-U est désactivé dans cette version ; utilisez les tables CSV.")
             return redirect(url_for("corpus", mode="tables"))
-        fichiers = [f for f in request.files.getlist("fichiers") if f.filename]
         if not fichiers:
             etat().dire("erreur", "Aucun fichier choisi.")
             return redirect(url_for("corpus", mode="conllu"))
@@ -272,6 +332,13 @@ def creer_app(mode_developpement: bool = False) -> Flask:
     @app.post("/corpus/textes")
     def corpus_textes():
         """Analyse les textes avec Stanza puis charge les phrases obtenues."""
+        fichiers = [f for f in request.files.getlist("fichiers") if f.filename]
+        for fichier in fichiers:
+            if Path(fichier.filename).suffix.lower() in {".csv", ".tsv"}:
+                etat().dire("erreur", f"{fichier.filename} : fichier tabulaire, "
+                            "utilisez l'onglet « Tables CSV ».")
+                return redirect(url_for("corpus", mode="textes",
+                                        **({"modifier": "1"} if etat().a_un_corpus else {})))
         if not LINGUISTE_DISPONIBLE:
             etat().dire("info", "L'analyse de textes est désactivée dans cette version ; utilisez les tables CSV.")
             return redirect(url_for("corpus", mode="tables"))
@@ -282,9 +349,7 @@ def creer_app(mode_developpement: bool = False) -> Flask:
                                     **({"modifier": "1"} if etat().a_un_corpus else {})))
 
         remplis = {}
-        for fichier in request.files.getlist("fichiers"):
-            if not fichier or not fichier.filename:
-                continue
+        for fichier in fichiers:
             nom = _nom_propre(Path(fichier.filename).stem) or "discours"
             texte = fichier.read().decode("utf-8", errors="replace")
             if not texte.strip():
@@ -475,7 +540,54 @@ def creer_app(mode_developpement: bool = False) -> Flask:
     @exige_corpus
     def enonces():
         """Affiche la table des énoncés, avec un filtre facultatif par discours."""
-        return page("enonces.html", "enonces", filtre=request.args.get("discours", ""))
+        e = etat()
+        resultats = e.calculer()
+        res = next(iter(resultats.values()), None)
+        anaphores = _anaphores_pour_affichage(e, res) if res else []
+        return page("enonces.html", "enonces", filtre=request.args.get("discours", ""),
+                    anaphores=anaphores)
+
+    @app.post("/anaphores/corriger")
+    @exige_corpus
+    def anaphore_corriger():
+        """Enregistre le ou les antécédents choisis pour une anaphore ambiguë."""
+        e = etat()
+        discours = request.form.get("discours", "")
+        sent_id = request.form.get("phrase", "")
+        try:
+            mot_id = int(request.form.get("mot", ""))
+        except ValueError:
+            e.dire("erreur", "Correction refusée : identifiant de pronom invalide.")
+            return redirect(url_for("enonces"))
+
+        resultats = e.calculer()
+        res = next(iter(resultats.values()), None)
+        resolution = res.corpus.anaphores.get(discours, {}).get((sent_id, mot_id)) if res else None
+        phrases = (e.phrases or {}).get(discours, [])
+        options = _options_antecedents(phrases, sent_id, mot_id, resolution) if resolution else []
+        autorises = {option["cle"] for option in options}
+        selection = request.form.getlist("antecedents")
+        if not resolution or resolution.statut != "ambiguë":
+            e.dire("erreur", "Correction refusée : cette anaphore n'est plus ambiguë.")
+            return redirect(url_for("enonces", discours=discours))
+        if not selection or any(cle not in autorises for cle in selection):
+            e.dire("erreur", "Correction refusée : sélectionnez un ou plusieurs antécédents proposés.")
+            return redirect(url_for("enonces", discours=discours))
+
+        try:
+            from aad69.linguiste import Lecture
+            e.lectures.setdefault(discours, Lecture(discours))
+            antecedents = []
+            for cle in selection:
+                phrase_antecedent, mot_antecedent = cle.rsplit("|", 1)
+                antecedents.append((phrase_antecedent, int(mot_antecedent)))
+            e.ajouter_decision(discours, sent_id, mot_id, antecedents)
+        except ValueError as erreur:
+            e.dire("erreur", f"Correction refusée : {erreur}")
+            return redirect(url_for("enonces", discours=discours))
+
+        e.dire("ok", "Antécédent enregistré. Les énoncés et les étapes suivantes ont été recalculés.")
+        return redirect(url_for("enonces", discours=discours) + "#anaphores")
 
     @app.get("/enonces/<version>/<int:indice>")
     @exige_corpus
@@ -511,8 +623,29 @@ def creer_app(mode_developpement: bool = False) -> Flask:
         e = etat()
         noms = [d for d, _, _ in e.discours()]
         choisi = request.args.get("discours") or (noms[0] if noms else "")
-        graphes = {v: graphe_svg(res, choisi) for v, res in e.calculer().items()}
-        return page("relations.html", "relations", discours=noms, choisi=choisi, graphes=graphes)
+        graphes, operateurs, phrases_par_enonce = {}, {}, {}
+        for version, res in e.calculer().items():
+            graphes[version] = graphe_svg(res, choisi)
+            enonces = [enonce for enonce in res.corpus.enonces if enonce.discours == choisi]
+            indices = {enonce.indice for enonce in enonces}
+            codes = {
+                relation.operateur for relation in res.corpus.relations
+                if relation.gauche in indices and relation.droit in indices
+            }
+            operateurs[version] = [
+                {"code": code, "libelle": tables.operateur(code, version)}
+                for code in sorted(codes, key=lambda code: tables.operateur(code, version).casefold())
+            ]
+            phrases = {phrase.sent_id: phrase.texte for phrase in (e.phrases or {}).get(choisi, [])}
+            phrases_par_enonce[version] = {}
+            for enonce in enonces:
+                phrase_id = next(
+                    (sent_id for sent_id in phrases if enonce.source.startswith(f"{sent_id}:")),
+                    None,
+                )
+                phrases_par_enonce[version][str(enonce.indice)] = phrases.get(phrase_id, "")
+        return page("relations.html", "relations", discours=noms, choisi=choisi, graphes=graphes,
+                    operateurs=operateurs, phrases_par_enonce=phrases_par_enonce)
 
     @app.get("/comparaison")
     @exige_corpus

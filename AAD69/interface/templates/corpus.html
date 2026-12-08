@@ -70,13 +70,17 @@
   </form>
 
 {% elif mode == 'textes' %}
+  {# Remarque 2 (Hugo) : le format ne se détecte JAMAIS d'après le contenu.
+     - texte collé dans le textarea = toujours du texte brut, envoyé tel quel ;
+     - fichier déposé = routé selon SON extension (.txt/.md uniquement ici).
+     data-format-fixe="textes" dit au JS statique de ne pas sniffer le contenu. #}
   {% if not stanza %}
     <p class="message erreur">Stanza n'est pas installé dans cet environnement. Pour l'installer :
       <code>pip install stanza</code>, puis une fois <code>python -c "import stanza; stanza.download('fr')"</code>.
       Sinon, chargez des fichiers CoNLL-U ou des tables.</p>
   {% endif %}
-  <p class="note">Tu peux copier-coller tes textes ou téléverser un ou plusieurs fichiers texte. Les champs et fichiers vides sont ignorés ; donne un nom différent à chaque discours.</p>
-  <form method="post" action="{{ url_for('corpus_textes') }}" class="textes" enctype="multipart/form-data" data-form-textes data-loading-message="Analyse en cours… Stanza traite les discours un par un. La page se mettra à jour à la fin.">
+  <p class="note">Tu peux copier-coller tes textes ou téléverser un ou plusieurs fichiers texte (.txt, .md). Les champs et fichiers vides sont ignorés ; donne un nom différent à chaque discours. Un fichier .csv ou .tsv déposé ici sera refusé : utilisez l'onglet « Tables CSV ».</p>
+  <form method="post" action="{{ url_for('corpus_textes') }}" class="textes" enctype="multipart/form-data" data-form-textes data-format-fixe="textes" data-loading-message="Analyse en cours… Stanza traite les discours un par un. La page se mettra à jour à la fin.">
     <div class="cartes-discours" data-cartes-discours>
     {% for i in range(nb_textes) %}
       {{ carte_discours(i + 1) }}
@@ -85,8 +89,8 @@
     <template data-modele-carte-discours>{{ carte_discours('__NUMERO__') }}</template>
     <button type="button" class="ajouter-discours" data-ajouter-discours hidden>＋ Ajouter un discours</button>
     <p class="lien-sobre ajout-sans-js"><a href="{{ url_for('corpus', mode='textes', n=nb_textes + 1) }}">Ajouter un discours</a></p>
-    <label class="fichiers-discrets">…ou ajouter des fichiers texte (un fichier par discours)
-      <input type="file" name="fichiers" accept=".txt,.md,.csv,.tsv" multiple>
+    <label class="fichiers-discrets">…ou ajouter des fichiers texte (.txt, .md — un fichier par discours, même avec des tabulations)
+      <input type="file" name="fichiers" accept=".txt,.md" multiple>
     </label>
     <div class="actions-ligne">
       <button class="principal"{% if not stanza %} disabled{% endif %}>Analyser avec Stanza et charger</button>
@@ -96,14 +100,16 @@
   </form>
 
 {% elif mode == 'conllu' %}
-  <form method="post" action="{{ url_for('corpus_conllu') }}" enctype="multipart/form-data">
-    <p>Un fichier par discours ; le nom du fichier devient le nom du discours.</p>
-    <input type="file" name="fichiers" accept=".conllu,.txt" multiple>
+  {# Remarque 2 : un .conllu seul ici ; un .txt déposé ici sera refusé côté serveur
+     avec un message clair (pas de parsing CoNLL-U sur du texte brut). #}
+  <form method="post" action="{{ url_for('corpus_conllu') }}" enctype="multipart/form-data" data-format-fixe="conllu">
+    <p>Un fichier par discours ; le nom du fichier devient le nom du discours. Uniquement des fichiers <code>.conllu</code> (les textes bruts, même en .txt, passent par l'onglet « Saisir ou ajouter des textes »).</p>
+    <input type="file" name="fichiers" accept=".conllu" multiple>
     <button class="principal">Charger</button>
   </form>
 
 {% else %}
-  <form method="post" action="{{ url_for('corpus_tables') }}" enctype="multipart/form-data">
+  <form method="post" action="{{ url_for('corpus_tables') }}" enctype="multipart/form-data" data-format-fixe="tables">
     <p>Énoncés et relations établis à la main, comme dans le livre. Les numéros d'énoncés sont uniques sur
       tout le corpus (décision I1).</p>
     <pre class="listing exemple-format">indice,F,D1,N1,V,ADV,PP,D2,N2_3,discours

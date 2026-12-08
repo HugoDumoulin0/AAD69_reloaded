@@ -37,7 +37,6 @@
   </div>
 {% endcall %}
 {% set res0 = resultats.values()|first %}
-{% set anaphores = tables.table_anaphores(res0) if res0 else [] %}
 {% if filtre %}{% set anaphores = anaphores|selectattr('discours', 'equalto', filtre)|list %}{% endif %}
 <section class="anaphores" aria-labelledby="titre-anaphores">
   <h2 id="titre-anaphores">Anaphores rétablies</h2>
@@ -56,12 +55,59 @@
         <th scope="col">règle</th><th scope="col">statut</th></tr></thead>
       <tbody>
       {% for a in anaphores %}
-        <tr class="{{ 'a-verifier' if a['statut'] != 'résolue' }}">
-          <td class="listing">{{ a['phrase'] }}</td>
+        {% set detail_id = 'detail-anaphore-' ~ loop.index %}
+        <tr class="{{ 'a-verifier' if a['statut'] != 'résolue' }} ligne-anaphore"
+            data-anaphore-ligne data-detail-id="{{ detail_id }}" tabindex="0">
+          <td class="listing"><button type="button" class="ouvrir-anaphore discret" data-ouvre-contexte
+            aria-expanded="false" aria-controls="{{ detail_id }}"
+            aria-label="Afficher le contexte et corriger l’anaphore de la phrase {{ a['phrase'] }}">{{ a['phrase'] }}</button></td>
           <td class="listing">{{ a['pronom'] }}</td>
           <td class="listing">{% if a['antécédent'] %}{{ a['antécédent'] }} <small>({{ a["phrase de l'antécédent"] }})</small>{% elif a['candidats'] %}<span class="vide">{{ a['candidats'].replace(' | ', ' ou ') }} ?</span>{% else %}<span class="vide">Ø</span>{% endif %}</td>
           <td>{{ a['règle'] }}</td>
           <td>{{ a['statut'] }}</td>
+        </tr>
+        <tr id="{{ detail_id }}" class="detail-anaphore" data-detail-anaphore hidden>
+          <td colspan="5">
+            <section class="contexte-anaphore">
+              <h3>Contexte de « {{ a['pronom'] }} »</h3>
+              <p><strong>Phrase :</strong> {{ a['texte_phrase'] }}</p>
+              {% if a['contexte'] %}
+                <p><strong>Autour de la phrase :</strong></p>
+                <ul class="phrases-contexte">
+                  {% for phrase in a['contexte'] %}
+                    <li{% if phrase.courante %} class="phrase-courante"{% endif %}>{{ phrase.texte }}</li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+              <h4>Énoncés extraits de cette phrase</h4>
+              {% if a['enonces_extraits'] %}
+                <ul>{% for enonce in a['enonces_extraits'] %}<li><strong>E{{ enonce.indice }}</strong> — {{ enonce.resume }}</li>{% endfor %}</ul>
+              {% else %}
+                <p class="discret">Aucun énoncé extrait directement de cette phrase.</p>
+              {% endif %}
+              {% if a['statut'] == 'ambiguë' %}
+                {% if a['options_antecedents'] %}
+                  <form method="post" action="{{ url_for('anaphore_corriger') }}" class="correction-anaphore">
+                    <input type="hidden" name="discours" value="{{ a['discours'] }}">
+                    <input type="hidden" name="phrase" value="{{ a['phrase'] }}">
+                    <input type="hidden" name="mot" value="{{ a['mot'] }}">
+                    <fieldset>
+                      <legend>Quel(s) nom(s) désigne « {{ a['pronom'] }} » ? Sélectionnez une ou plusieurs réponses.</legend>
+                      {% for option in a['options_antecedents'] %}
+                        <label>
+                          <input type="checkbox" name="antecedents" value="{{ option.cle }}">
+                          <span><strong>{{ option.forme }}</strong><small>{{ option.phrase }}</small></span>
+                        </label>
+                      {% endfor %}
+                    </fieldset>
+                    <button class="principal">Résoudre l’anaphore</button>
+                  </form>
+                {% else %}
+                  <p class="note">Les alternatives n’ont pas pu être reliées aux mots du texte source ; aucune correction n’est proposée.</p>
+                {% endif %}
+              {% endif %}
+            </section>
+          </td>
         </tr>
       {% endfor %}
       </tbody>

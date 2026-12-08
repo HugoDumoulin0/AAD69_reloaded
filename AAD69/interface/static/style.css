@@ -199,6 +199,22 @@ svg.graphe .noeud text { font: 13px var(--listing); fill: var(--encre); }
 svg.graphe .arete { fill: none; stroke: var(--encre); stroke-width: 1.2; }
 svg.graphe .arete.ordre { stroke-dasharray: 4 3; stroke-width: 1; opacity: .6; }
 svg.graphe .op { font: italic 15px var(--titre); fill: var(--encre); }
+svg.graphe .lien { cursor: pointer; }
+svg.graphe .lien:hover .arete, svg.graphe .lien:focus-visible .arete { stroke-width: 2.5; }
+.glossaire-relations { margin: 0 0 1rem; }
+.filtres-operateurs { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem;
+  margin: 0 0 .8rem; padding: .35rem .7rem .55rem; border: 1px solid var(--trait); }
+.filtres-operateurs legend { padding: 0 .25rem; font-weight: 700; }
+.filtres-operateurs label { white-space: nowrap; }
+.detail-relation { margin: 0 0 1.2rem; padding: .7rem .9rem; border-left: 3px solid var(--encre); background: var(--teinte); }
+.detail-relation > header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.detail-relation h3 { margin: 0; font-size: 1.05em; }
+.detail-relation .phrases-relation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem 1.5rem; }
+.phrases-relation p { margin: .5rem 0 0; }
+.table-relations th button { border: 0; padding: 0; background: none; cursor: pointer; font-weight: 700; text-align: left; }
+.table-relations th button:hover { text-decoration: underline; text-underline-offset: .2em; }
+.table-relations th[aria-sort="ascending"] button::after { content: " ↑"; }
+.table-relations th[aria-sort="descending"] button::after { content: " ↓"; }
 
 /* --- formulaires --------------------------------------------------------------------------------- */
 select, input[type="number"], input[type="text"], input:not([type]) { border: 1px solid var(--gris); border-radius: 0;
@@ -373,6 +389,20 @@ table.poids { border-collapse: collapse; margin: .4rem 0 .6rem; font-size: .85re
 .anaphores h2 { font: 700 1.35rem/1.2 var(--titre); margin: 0 0 .4rem; }
 .donnees.anaphores small { color: var(--gris); }
 .donnees.anaphores tr.a-verifier td:last-child { color: var(--ecart); font-weight: 700; }
+.donnees.anaphores tr.ligne-anaphore { cursor: pointer; }
+.donnees.anaphores tr.ligne-anaphore:focus-visible { outline: 2px solid var(--encre); outline-offset: -2px; }
+.donnees.anaphores tr.ligne-anaphore.ouverte td { background: var(--teinte); }
+.ouvrir-anaphore { font: inherit; }
+.contexte-anaphore { min-width: 32rem; max-width: 75ch; padding: .5rem 1rem 1rem; }
+.contexte-anaphore h3 { margin-top: .2rem; }
+.phrases-contexte { padding-left: 1.4rem; }
+.phrases-contexte .phrase-courante { font-weight: 700; }
+.correction-anaphore { margin-top: 1.2rem; }
+.correction-anaphore fieldset { display: flex; flex-wrap: wrap; gap: .6rem 1rem; padding: .7rem; }
+.correction-anaphore label { display: flex; gap: .45rem; align-items: flex-start; }
+.correction-anaphore label span { display: grid; }
+.correction-anaphore label small { max-width: 55ch; white-space: normal; }
+.correction-anaphore button { margin-top: .8rem; }
 
 /* --- regroupements ---------------------------------------------------------------------------- */
 form.regroupement { display: flex; flex-wrap: wrap; gap: .8rem 1.4rem; align-items: end; margin: 0 0 1.4rem; }

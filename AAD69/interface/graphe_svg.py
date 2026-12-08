@@ -5,6 +5,12 @@ Comme les graphes du manuel (p. 40-41) : les énoncés sont des boîtes, les rel
 une colonne après le plus éloigné de ses prédécesseurs (plus long chemin depuis une source).
 La relation d'ordre φα n'est pas une dépendance (décision R2) : elle ne compte pas pour la
 disposition, et elle est dessinée en pointillés.
+
+Remarque 4 (Hugo) : chaque arête est un <g class="lien op-XXX"> cliquable, avec
+  - une classe par opérateur (op-delta1, op-phi2, op-phi-alpha…) pour filtrer le graphe
+    par case à cocher (JS, sans rechargement) ;
+  - data-operateur / data-gauche / data-droit + <title> pour afficher les énoncés
+    concernés au clic (les textes sont fournis par le template, voir app.js).
 """
 
 from __future__ import annotations
@@ -20,6 +26,11 @@ HAUTEUR = 30
 ECART_X = 70
 ECART_Y = 18
 MARGE = 12
+
+
+def _slug(op: str) -> str:
+    """Transforme un nom d'opérateur en classe CSS sûre (delta1 -> delta1, phi_alpha -> phi-alpha)."""
+    return "".join(c if c.isalnum() else "-" for c in op)
 
 
 def _couches(noeuds: list[int], aretes: list[tuple[int, int]]) -> dict[int, int]:
@@ -49,8 +60,13 @@ def _couches(noeuds: list[int], aretes: list[tuple[int, int]]) -> dict[int, int]
     return couche
 
 
-def graphe_svg(res: Resultats, discours: str) -> str:
-    """Dessine les énoncés et relations d'un discours dans un fragment SVG."""
+def graphe_svg(res: Resultats, discours: str, operateurs: set[str] | None = None) -> str:
+    """Dessine les énoncés et relations d'un discours dans un fragment SVG.
+
+    `operateurs` (optionnel) restreint les relations dessinées. Les nœuds du
+    discours restent visibles pour conserver le contexte. Dans l'interface, le
+    filtrage se fait côté client avec les classes op-XXX (voir app.js).
+    """
     v = res.reglages.version
     enonces = [e for e in res.corpus.enonces if e.discours == discours]
     if not enonces:
@@ -58,6 +74,8 @@ def graphe_svg(res: Resultats, discours: str) -> str:
     # Ne garde que les relations dont les deux énoncés appartiennent au discours.
     ids = {e.indice for e in enonces}
     rels = [r for r in res.corpus.relations if r.gauche in ids and r.droit in ids]
+    if operateurs is not None:
+        rels = [r for r in rels if r.operateur in operateurs]
     couches = _couches([e.indice for e in enonces],
                        [(r.gauche, r.droit) for r in rels if r.operateur != "phi_alpha"])
 
@@ -83,19 +101,24 @@ def graphe_svg(res: Resultats, discours: str) -> str:
          'markerHeight="7" orient="auto"><path d="M0 1L9 5L0 9" fill="none" stroke="currentColor" '
          'stroke-width="1.5"/></marker></defs>']
     # Dessine d'abord les flèches ; les relations d'ordre sont affichées en pointillés.
+    # Chaque arête + son étiquette forment un groupe cliquable/filtrable (remarque 4).
     for r in rels:
         (x1, y1), (x2, y2) = pos[r.gauche], pos[r.droit]
         x1 += largeur[r.gauche]
         y1 += HAUTEUR / 2
         y2 += HAUTEUR / 2
         classe = "arete ordre" if r.operateur == "phi_alpha" else "arete"
+        op = escape(operateur(r.operateur, v))
+        l.append(f'<g class="lien op-{_slug(r.operateur)}" data-operateur="{escape(r.operateur)}" '
+                 f'data-gauche="{r.gauche}" data-droit="{r.droit}" tabindex="0" role="button">'
+                 f'<title>E{r.gauche} {op} E{r.droit}</title>')
         if x2 <= x1:  # même colonne ou retour : arc sur la droite des boîtes
             x2 += largeur[r.droit]
             bord = max(x1, x2) + 28
             l.append(f'<path class="{classe}" d="M{x1:.0f} {y1:.0f} C{bord:.0f} {y1:.0f} {bord:.0f} {y2:.0f} {x2 + 2:.0f} {y2:.0f}" '
                      f'marker-end="url(#pointe-{v})"/>')
-            l.append(f'<text class="op" x="{bord + 4:.0f}" y="{(y1 + y2) / 2 + 4:.0f}" text-anchor="start">'
-                     f'{escape(operateur(r.operateur, v))}</text>')
+            l.append(f'<text class="op" x="{bord + 4:.0f}" y="{(y1 + y2) / 2 + 4:.0f}" text-anchor="start">{op}</text>')
+            l.append("</g>")
             continue
         mx = (x1 + x2) / 2
         l.append(f'<path class="{classe}" d="M{x1:.0f} {y1:.0f} C{mx:.0f} {y1:.0f} {mx:.0f} {y2:.0f} {x2 - 2:.0f} {y2:.0f}" '
@@ -105,7 +128,8 @@ def graphe_svg(res: Resultats, discours: str) -> str:
         t = 0.8  # courbe de Bézier : points de contrôle (mx, y1) et (mx, y2)
         lx = (1 - t) ** 3 * x1 + 3 * (1 - t) * t * mx + t ** 3 * x2
         ly = y1 + (y2 - y1) * (3 * t * t - 2 * t ** 3)
-        l.append(f'<text class="op" x="{lx - 14:.0f}" y="{ly - 5:.0f}">{escape(operateur(r.operateur, v))}</text>')
+        l.append(f'<text class="op" x="{lx - 14:.0f}" y="{ly - 5:.0f}">{op}</text>')
+        l.append("</g>")
     # Ajoute les boîtes et leurs libellés au-dessus des flèches.
     for i, (x, y) in pos.items():
         l.append(f'<g class="noeud"><rect x="{x:.0f}" y="{y:.0f}" width="{largeur[i]:.0f}" height="{HAUTEUR}" rx="2"/>'

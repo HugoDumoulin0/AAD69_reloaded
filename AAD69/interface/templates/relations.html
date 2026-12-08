@@ -4,21 +4,84 @@
 {% block contenu %}
 <header class="entete">
   <h1>Relations entre énoncés</h1>
-  <p>Chaque discours devient un graphe : les énoncés sont reliés par des opérateurs. En 1969, δ1 et δ2 marquent
-    la détermination du sujet ou du complément, φ1 à φ6 les connecteurs (lorsque, point, et, deux-points, si… que),
-    φα l'ordre. En 1972, les codes 01 à 99 de l'annexe 2 du manuel.</p>
+  <p>Chaque discours devient un graphe où les énoncés sont reliés par des opérateurs.</p>
   <p class="note">Une ligne « à vérifier » garde le codage prudent de Stanza (α/08). Vérifie manuellement si le complément
     en « à » désigne un lieu ou un destinataire avant d'utiliser cette relation.</p>
 </header>
+
+<details class="glossaire-relations">
+  <summary>Glossaire des relations</summary>
+  <h3>Codage de 1969</h3>
+  <ul>
+    <li>δ1 et δ2 marquent la détermination du sujet ou du complément.</li>
+    <li>φ1 à φ6 représentent des connecteurs (par exemple « lorsque », « et » ou « si… que ») ; leur interprétation
+      dépend des exemples du livre.</li>
+    <li>φα marque l'ordre des énoncés.</li>
+  </ul>
+  <h3>Codage de 1972</h3>
+  <p>Les relations utilisent les codes numériques de l'annexe 2 du manuel (01 à 99).</p>
+</details>
 
 <nav class="filtre" aria-label="Discours">
   {% for nom in discours %}<a href="{{ url_for('relations', discours=nom) }}"{% if nom == choisi %} aria-current="page"{% endif %}>{{ nom }}</a>{% endfor %}
 </nav>
 
 {% call(v, res) versions(resultats, 'relations') %}
-  <div class="defile graphe-cadre">{{ graphes[v]|safe }}</div>
-  {% set lignes = tables.table_relations(res)|selectattr('discours', 'equalto', choisi)|list %}
-  <h3 class="sous-titre">{{ lignes|length }} relations dans « {{ choisi }} »</h3>
-  {{ tableau(lignes, listing=['énoncé gauche', 'énoncé droit', 'opérateur'], vide="Aucune relation dans ce discours.") }}
+  <div class="vue-relations" data-relation-view data-phrases='{{ phrases_par_enonce[v]|tojson }}'>
+    {% if operateurs[v] %}
+      <fieldset class="filtres-operateurs">
+        <legend>Afficher les opérateurs</legend>
+        {% for op in operateurs[v] %}
+          <label><input type="checkbox" data-filtre-operateur value="{{ op.code }}" checked> {{ op.libelle }}</label>
+        {% endfor %}
+      </fieldset>
+    {% endif %}
+
+    <div class="defile graphe-cadre">{{ graphes[v]|safe }}</div>
+
+    <section class="detail-relation" data-detail-relation tabindex="-1" aria-live="polite" hidden>
+      <header>
+        <h3 data-detail-titre></h3>
+        <button type="button" class="discret" data-fermer-detail>Fermer</button>
+      </header>
+      <div class="phrases-relation">
+        <p><strong data-titre-gauche></strong><br><span data-phrase-gauche></span></p>
+        <p><strong data-titre-droit></strong><br><span data-phrase-droit></span></p>
+      </div>
+    </section>
+
+    {% set lignes = tables.table_relations(res)|selectattr('discours', 'equalto', choisi)|list %}
+    <h3 class="sous-titre">{{ lignes|length }} relations dans « {{ choisi }} »</h3>
+    {% if lignes %}
+      <div class="defile">
+        <table class="donnees table-relations" data-triable>
+          <thead><tr>
+            {% for col in lignes[0] if col != 'discours' %}
+              <th scope="col" aria-sort="none"><button type="button" data-trier>{{ col }}</button></th>
+            {% endfor %}
+            <th scope="col">Phrases</th>
+          </tr></thead>
+          <tbody>
+            {% for ligne in lignes %}
+              {% if ligne.discours == choisi %}
+                <tr>
+                  {% for col, val in ligne.items() if col != 'discours' %}
+                    <td{% if col in ['énoncé gauche', 'énoncé droit'] %} class="listing"{% endif %} data-sort-value="{{ val }}">
+                      {{ val|nombre if val is number else val }}
+                    </td>
+                  {% endfor %}
+                  <td><button type="button" class="discret" data-afficher-relation
+                    data-gauche="{{ ligne.gauche }}" data-droit="{{ ligne.droit }}" data-operateur="{{ ligne.opérateur }}">
+                    Voir les phrases</button></td>
+                </tr>
+              {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="vide">Aucune relation dans ce discours.</p>
+    {% endif %}
+  </div>
 {% endcall %}
 {% endblock %}

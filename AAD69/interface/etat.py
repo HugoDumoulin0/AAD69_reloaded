@@ -199,6 +199,13 @@ class Etat:
             pass
         lectures = {nom: lire_discours(nom, phrases, cache=cache or CACHE_PAR_DEFAUT)
                     for nom, phrases in (self.phrases or {}).items()}
+        for nom, lecture in lectures.items():
+            precedente = self.lectures.get(nom)
+            manuelles = [decision for decision in precedente.decisions if decision.source == "analyste"] \
+                if precedente else []
+            cles_manuelles = {decision.cle for decision in manuelles}
+            lecture.decisions = [decision for decision in lecture.decisions
+                                 if decision.cle not in cles_manuelles] + manuelles
         self.lectures = lectures
         self.invalider_calcul()
         return (sum(len(l.decisions) for l in lectures.values()), sum(len(l.rejets) for l in lectures.values()))

@@ -97,3 +97,121 @@ document.addEventListener("click", (e) => {
 // Un clic sur le fond assombri ferme le panneau.
 document.querySelectorAll("dialog").forEach((d) =>
   d.addEventListener("click", (e) => { if (e.target === d) d.close(); }));
+
+// Remarque 2: le format d'un fichier déposé se lit UNIQUEMENT sur son extension,
+// jamais sur son contenu (un .txt avec des tabulations reste un texte brut).
+// Le serveur fait la même vérification ; ici on bloque avant envoi, avec un message clair.
+const extensionsParFormat = { textes: [".txt", ".md"], conllu: [".conllu"], tables: [".csv"] };
+document.querySelectorAll("form[data-format-fixe] input[type='file']").forEach((champ) => {
+  champ.addEventListener("change", () => {
+    const attendues = extensionsParFormat[champ.closest("form").dataset.formatFixe] || [];
+    const extension = (nom) => nom.slice(nom.lastIndexOf(".")).toLowerCase();
+    const mauvais = [...champ.files].filter((f) => !attendues.includes(extension(f.name)));
+    if (mauvais.length) {
+      champ.value = "";
+      alert(`Format refusé : ${mauvais.map((f) => f.name).join(", ")}.\nExtensions attendues ici : ${attendues.join(", ")}.`);
+    }
+  });
+});
+
+document.querySelectorAll("[data-relation-view]").forEach((vue) => {
+  const phrases = JSON.parse(vue.dataset.phrases || "{}");
+  const detail = vue.querySelector("[data-detail-relation]");
+  let declencheurDetail = null;
+
+  const afficherRelation = (relation, declencheur) => {
+    const gauche = relation.dataset.gauche;
+    const droit = relation.dataset.droit;
+    const titre = relation.querySelector("title")?.textContent
+      || `E${gauche} ${relation.dataset.operateur} E${droit}`;
+    detail.querySelector("[data-detail-titre]").textContent = titre;
+    detail.querySelector("[data-titre-gauche]").textContent = `Énoncé E${gauche}`;
+    detail.querySelector("[data-titre-droit]").textContent = `Énoncé E${droit}`;
+    detail.querySelector("[data-phrase-gauche]").textContent =
+      phrases[gauche] || "Phrase source indisponible pour ce corpus.";
+    detail.querySelector("[data-phrase-droit]").textContent =
+      phrases[droit] || "Phrase source indisponible pour ce corpus.";
+    detail.hidden = false;
+    declencheurDetail = declencheur;
+    detail.focus();
+  };
+
+  vue.addEventListener("change", (event) => {
+    if (!event.target.matches("[data-filtre-operateur]")) return;
+    const actifs = new Set(
+      [...vue.querySelectorAll("[data-filtre-operateur]:checked")].map((filtre) => filtre.value),
+    );
+    vue.querySelectorAll("svg.graphe .lien").forEach((lien) => {
+      lien.style.display = actifs.has(lien.dataset.operateur) ? "" : "none";
+    });
+  });
+
+  vue.addEventListener("click", (event) => {
+    const fermer = event.target.closest("[data-fermer-detail]");
+    if (fermer) {
+      detail.hidden = true;
+      declencheurDetail?.focus();
+      return;
+    }
+
+    const lien = event.target.closest("svg.graphe .lien");
+    const bouton = event.target.closest("[data-afficher-relation]");
+    if (lien) afficherRelation(lien, lien);
+    else if (bouton) afficherRelation(bouton, bouton);
+  });
+
+  vue.addEventListener("keydown", (event) => {
+    const lien = event.target.closest("svg.graphe .lien");
+    if (!lien || !["Enter", " "].includes(event.key)) return;
+    event.preventDefault();
+    afficherRelation(lien, lien);
+  });
+});
+
+document.querySelectorAll("table[data-triable]").forEach((table) => {
+  table.addEventListener("click", (event) => {
+    const bouton = event.target.closest("[data-trier]");
+    if (!bouton) return;
+
+    const entete = bouton.closest("th");
+    const indice = [...entete.parentElement.children].indexOf(entete);
+    const sens = entete.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
+    const multiplicateur = sens === "ascending" ? 1 : -1;
+    const lignes = [...table.tBodies[0].rows];
+    const valeur = (ligne) => ligne.cells[indice].dataset.sortValue || ligne.cells[indice].textContent.trim();
+    const numerique = (texte) => /^-?\d+(?:[.,]\d+)?$/.test(texte);
+
+    lignes.sort((a, b) => {
+      const gauche = valeur(a);
+      const droite = valeur(b);
+      if (numerique(gauche) && numerique(droite)) {
+        return (Number(gauche.replace(",", ".")) - Number(droite.replace(",", "."))) * multiplicateur;
+      }
+      return gauche.localeCompare(droite, "fr", { numeric: true, sensitivity: "base" }) * multiplicateur;
+    });
+    lignes.forEach((ligne) => table.tBodies[0].append(ligne));
+    table.querySelectorAll("th[aria-sort]").forEach((th) => th.setAttribute("aria-sort", "none"));
+    entete.setAttribute("aria-sort", sens);
+  });
+});
+
+document.querySelectorAll("tr[data-anaphore-ligne]").forEach((ligne) => {
+  const detail = document.getElementById(ligne.dataset.detailId);
+  const bouton = ligne.querySelector("[data-ouvre-contexte]");
+  const basculer = () => {
+    detail.hidden = !detail.hidden;
+    bouton.setAttribute("aria-expanded", String(!detail.hidden));
+    ligne.classList.toggle("ouverte", !detail.hidden);
+  };
+
+  bouton.addEventListener("click", basculer);
+  ligne.addEventListener("click", (event) => {
+    if (event.target.closest("button, a, input, select, textarea")) return;
+    basculer();
+  });
+  ligne.addEventListener("keydown", (event) => {
+    if (event.target !== ligne || !["Enter", " "].includes(event.key)) return;
+    event.preventDefault();
+    basculer();
+  });
+});
