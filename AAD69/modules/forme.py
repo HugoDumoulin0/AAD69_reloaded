@@ -5,7 +5,7 @@
 La case F d'un énoncé code la forme du verbe : voix (actif / passif), négation, interrogation,
 mode et temps. « Le facteur perdit la lettre » : passé simple, actif, affirmatif. Les deux
 versions ne l'écrivent pas de la même façon :
-- 1969 : F1 (passé simple) … F5 (passif) ;
+- 1969 : F1 (passé simple) … F5 (passif ou pronominal, décision 2 provisoire) ;
 - 1972 : un code à 4 chiffres, ici 0004.
 Ce module calcule ce code ; il est appelé par l'extraction (extraction_grew.py) pour chaque
 prédicat.
@@ -87,6 +87,7 @@ class FormeVerbale:
     mode: str | None = None       # indicatif | conditionnel | subjonctif | imperatif | infinitif | participe
     temps: str | None = None      # present | imparfait | futur | passe_simple | passe_compose | …
     copule: bool = False          # énoncé à copule (sous-étape 2d)
+    pronominal: bool = False      # verbe réfléchi « se… » (décision 2)
 
 
 def _dependants(phrase: Phrase, mot: Mot, relations: set[str]) -> list[Mot]:
@@ -208,23 +209,31 @@ def analyser_forme(phrase: Phrase, verbe: Mot) -> FormeVerbale:
     derniers = [m for m in phrase.mots.values() if m.upos == "PUNCT"]
     interrogatif = verbe.tete == 0 and bool(derniers) and derniers[-1].forme == "?"
 
+    pronominal = verbe.forme.lower().startswith(("se ", "s'", "s’")) or any(
+        mot.tete == verbe.id and mot.traits.get("Reflex") == "Yes"
+        for mot in phrase.mots.values()
+    )
+
     return FormeVerbale(
         voix="passif" if est_passif else "actif",
         polarite="negatif" if negatif else "affirmatif",
         interrogatif=interrogatif,
         mode=mode,
         temps=temps,
+        pronominal=pronominal,
     )
 
 
 def codage_1969(f: FormeVerbale) -> str:
-    """F1 passé simple, F2 imparfait, F3 subjonctif (et infinitif), F4 copule, F5 passif.
+    """F1 passé simple, F2 imparfait, F3 subjonctif (et infinitif), F4 copule, F5 passif ou pronominal.
 
     Le tableau « Formes de F » (p. 114): passé simple
     (F1) et imparfait (F2) sous « actif, indicatif passé » ; « passif ou
-    réfléchi » (F5) ; subjonctif (F3) ; copule (F4). L'ordre des tests suit
-    ce tableau : la voix se lit avant le temps, donc un passif est F5 quel
-    que soit son temps (énoncé 14 : « était enchaîné », imparfait).
+    réfléchi » (F5) ; subjonctif (F3) ; copule (F4). L'arbitrage provisoire
+    de Hugo suit le tableau pour les pronominaux : ils sont F5, même si
+    l'annexe I code « se tenait » F2 (énoncé 18, p. 117). Pour revenir à
+    l'annexe I, retirer le test `f.pronominal` ci-dessous. Un passif reste
+    F5 quel que soit son temps (énoncé 14 : « était enchaîné », imparfait).
 
     Pêcheux précise que ces formes ne valent que pour l'exemple d'Alice
     (p. 113). Le code traduit cette réserve ainsi : les temps absents de
@@ -238,13 +247,15 @@ def codage_1969(f: FormeVerbale) -> str:
       F3-infinitif repose uniquement sur NOTRE TRANSCRIPTION de l'annexe I (énoncé 34 :
       « manger », F3) ;
 
-    - Pronominal : le tableau met « passif ou réfléchi » en F5,
-      mais l'annexe I code « se tenait » F2 (énoncé 18) : le livre se
-      contredit d'une page à l'autre. On suit l'annexe I : le pronominal
-      prend le temps du verbe, jamais F5.
+    - Décision 2 — pronominal : le tableau p. 114 indique « passif ou
+      réfléchi » en F5, contre l'annexe I p. 117 (énoncé 18 « se tenait »)
+      qui code F2. Hugo préfère provisoirement F5 ; pour revenir à l'annexe I,
+      retirer le test `f.pronominal`.
     """
     if f.copule:
         return "F4"
+    if f.pronominal:
+        return "F5"
     if f.voix == "passif":
         return "F5"
     if f.mode in ("subjonctif", "infinitif"):
