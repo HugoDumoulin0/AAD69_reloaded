@@ -55,7 +55,7 @@ def journal_markdown(resultats: dict[str, Resultats], noms_hyper: dict[str, dict
     les réglages appliqués, les écarts au livre et les corrections manuelles.
     """
     # Le journal rassemble les informations séparément pour chaque version analysée.
-    l = [f"# Journal de l'analyse AAD69 — {datetime.now():%Y-%m-%d %H:%M}", "",
+    l = [f"# Journal de l'analyse AAD69 | {datetime.now():%Y-%m-%d %H:%M}", "",
          f"**Corpus** : {source}", ""]
     for version, res in resultats.items():
         l += [f"## Version {version}", "",

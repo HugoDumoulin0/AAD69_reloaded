@@ -1,13 +1,5 @@
 // Interface AAD69 : le peu de JavaScript nécessaire.
 // 1) ouvrir / fermer le panneau des réglages ; 2) recalculer dès qu'on change un menu marqué data-auto.
-const tailleTexteCle = "aad69-taille-texte";
-const taillesTexte = ["small", "standard", "large"];
-const tailleTexteEnregistree = localStorage.getItem(tailleTexteCle);
-if (taillesTexte.includes(tailleTexteEnregistree)) {
-  document.documentElement.dataset.tailleTexte = tailleTexteEnregistree;
-  document.querySelector(`input[name="taille-texte"][value="${tailleTexteEnregistree}"]`).checked = true;
-}
-
 const formulaireTextes = document.querySelector("[data-form-textes]");
 if (formulaireTextes) {
   const cartes = formulaireTextes.querySelector("[data-cartes-discours]");
@@ -65,10 +57,6 @@ document.addEventListener("click", (e) => {
   if (ferme) document.getElementById(ferme.dataset.ferme).close();
 });
 document.addEventListener("change", (e) => {
-  if (e.target.matches("input[name='taille-texte']")) {
-    document.documentElement.dataset.tailleTexte = e.target.value;
-    localStorage.setItem(tailleTexteCle, e.target.value);
-  }
   if (e.target.matches("select[data-auto]")) e.target.form.submit();
 });
 document.addEventListener("submit", (e) => {
@@ -119,6 +107,15 @@ document.querySelectorAll("[data-relation-view]").forEach((vue) => {
   const detail = vue.querySelector("[data-detail-relation]");
   let declencheurDetail = null;
 
+  const appliquerFiltres = () => {
+    const actifs = new Set(
+      [...vue.querySelectorAll("[data-filtre-operateur]:checked")].map((filtre) => filtre.value),
+    );
+    vue.querySelectorAll("svg.graphe .lien").forEach((lien) => {
+      lien.style.display = actifs.has(lien.dataset.operateur) ? "" : "none";
+    });
+  };
+
   const afficherRelation = (relation, declencheur) => {
     const gauche = relation.dataset.gauche;
     const droit = relation.dataset.droit;
@@ -138,15 +135,20 @@ document.querySelectorAll("[data-relation-view]").forEach((vue) => {
 
   vue.addEventListener("change", (event) => {
     if (!event.target.matches("[data-filtre-operateur]")) return;
-    const actifs = new Set(
-      [...vue.querySelectorAll("[data-filtre-operateur]:checked")].map((filtre) => filtre.value),
-    );
-    vue.querySelectorAll("svg.graphe .lien").forEach((lien) => {
-      lien.style.display = actifs.has(lien.dataset.operateur) ? "" : "none";
-    });
+    appliquerFiltres();
   });
 
   vue.addEventListener("click", (event) => {
+    const tous = event.target.closest("[data-tout-operateurs]");
+    if (tous) {
+      const afficher = tous.dataset.toutOperateurs === "tout";
+      vue.querySelectorAll("[data-filtre-operateur]").forEach((filtre) => {
+        filtre.checked = afficher;
+      });
+      appliquerFiltres();
+      return;
+    }
+
     const fermer = event.target.closest("[data-fermer-detail]");
     if (fermer) {
       detail.hidden = true;
@@ -215,3 +217,123 @@ document.querySelectorAll("tr[data-anaphore-ligne]").forEach((ligne) => {
     basculer();
   });
 });
+
+  document.querySelectorAll(".propositions-page").forEach((page) => {
+    const liste = page.querySelector(".liste-props");
+    const messageVide = page.querySelector("#aucune-prop");
+    const liens = [...page.querySelectorAll(".liste-props a[data-prop]")];
+
+    const actualiserSelection = () => {
+      const lienActif = liens.find((lien) => lien.hash === window.location.hash);
+      liens.forEach((lien) => lien.classList.toggle("actif", lien === lienActif));
+      if (messageVide) messageVide.hidden = Boolean(lienActif);
+    };
+
+    if (liste) {
+      liste.addEventListener("click", (event) => {
+        if (!(event.target instanceof Element)) return;
+        const lien = event.target.closest("a[data-prop]");
+        if (!lien) return;
+        liens.forEach((item) => item.classList.toggle("actif", item === lien));
+        if (messageVide) messageVide.hidden = true;
+      });
+    }
+    window.addEventListener("hashchange", actualiserSelection);
+    actualiserSelection();
+
+    const svgs = [...page.querySelectorAll("svg.arcs")];
+    const messageAide = "Survolez un mot ou un arc pour afficher ses informations ; cliquez sur un mot pour l’épingler. Échap pour désépingler.";
+    let epingle = null;
+
+    svgs.forEach((svg) => {
+      const infos = svg.parentElement.querySelector(".arcs-infos");
+      if (!infos) return;
+
+      const nettoyer = () => {
+        svg.querySelectorAll(".actif").forEach((element) => element.classList.remove("actif"));
+      };
+      const surligner = (id) => {
+        svg.querySelectorAll(".mot-g, .dep").forEach((element) => {
+          const concerne = element.classList.contains("mot-g")
+            ? element.dataset.i === id
+            : element.dataset.i === id || element.dataset.h === id;
+          if (concerne) element.classList.add("actif");
+        });
+      };
+      const creerTexte = (balise, classe, texte) => {
+        const element = document.createElement(balise);
+        if (classe) element.className = classe;
+        element.textContent = texte;
+        return element;
+      };
+      const afficherMot = (mot) => {
+        infos.replaceChildren(
+          creerTexte("b", "", mot.dataset.f),
+          document.createTextNode(` : lemme ${mot.dataset.l} (${mot.dataset.u}) · `),
+          creerTexte("span", "rel", mot.dataset.r),
+        );
+      };
+      const afficherArc = (arc) => {
+        const dependant = [...svg.querySelectorAll(".mot-g")].find((mot) => mot.dataset.i === arc.dataset.i);
+        const tete = [...svg.querySelectorAll(".mot-g")].find((mot) => mot.dataset.i === arc.dataset.h);
+        infos.replaceChildren(
+          document.createTextNode("Relation : "),
+          creerTexte("span", "rel", arc.dataset.r),
+          document.createTextNode(` · dépendant : ${dependant?.dataset.f || arc.dataset.i} · tête : ${tete?.dataset.f || arc.dataset.h}`),
+        );
+      };
+      const afficher = (element) => {
+        if (element.classList.contains("mot-g")) afficherMot(element);
+        else afficherArc(element);
+      };
+
+      svg.addEventListener("mouseover", (event) => {
+        if (!(event.target instanceof Element) || epingle) return;
+        const element = event.target.closest(".mot-g, .dep");
+        if (!element || !svg.contains(element)) return;
+        nettoyer();
+        surligner(element.dataset.i);
+        afficher(element);
+      });
+      svg.addEventListener("mouseout", (event) => {
+        if (!(event.target instanceof Element)) return;
+        const element = event.target.closest(".mot-g, .dep");
+        if (!element || !svg.contains(element)) return;
+        if (event.relatedTarget instanceof Node && element.contains(event.relatedTarget)) return;
+        if (epingle) return;
+        nettoyer();
+        infos.textContent = messageAide;
+      });
+      svg.addEventListener("click", (event) => {
+        if (!(event.target instanceof Element)) return;
+        const element = event.target.closest(".mot-g");
+        if (!element || !svg.contains(element)) return;
+        if (epingle?.element === element) {
+          element.classList.remove("epingle");
+          epingle.nettoyer();
+          epingle = null;
+          infos.textContent = messageAide;
+          return;
+        }
+        if (epingle) {
+          epingle.element.classList.remove("epingle");
+          epingle.nettoyer();
+          epingle.infos.textContent = messageAide;
+        }
+        epingle = { element, nettoyer, infos };
+        element.classList.add("epingle");
+        nettoyer();
+        surligner(element.dataset.i);
+        afficher(element);
+      });
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (!epingle) return;
+      epingle.element.classList.remove("epingle");
+      epingle.nettoyer();
+      epingle.infos.textContent = messageAide;
+      epingle = null;
+    });
+  });

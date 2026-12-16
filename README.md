@@ -100,9 +100,13 @@ votre clé API Mistral :
 MISTRAL_API_KEY=votre_cle_api
 ```
 
-Le fichier `.env` est ignoré par Git : ne publiez pas votre clé. Les textes
-soumis au linguiste sont envoyés à l’API Mistral ; n’utilisez que des textes
-non confidentiels.
+Le fichier `.env` est ignoré par Git : ne publiez pas votre clé. Le modèle par
+défaut est `mistral-large-4` ; vous pouvez le remplacer avec `MISTRAL_MODEL`.
+L’accès au modèle dépend de votre offre API : un compte gratuit ne garantit
+pas l’accès au modèle demandé et l’API peut être payante (voir la
+[tarification de l’API Mistral](https://docs.mistral.ai/inference/pricing)).
+Les textes soumis au linguiste sont envoyés à Mistral ; n’utilisez que des
+textes non confidentiels.
 
 ## NB
 

@@ -14,28 +14,40 @@
   {% for nom, _, _ in etat.discours() %}<a href="{{ url_for('enonces', discours=nom) }}"{% if filtre == nom %} aria-current="page"{% endif %}>{{ nom }}</a>{% endfor %}
 </nav>
 
-{% call(v, res) versions(resultats) %}
-  {% set lignes = res.corpus.enonces if not filtre else res.corpus.enonces|selectattr('discours', 'equalto', filtre)|list %}
-  {% set nb = etat.corrections.get(v, {})|length %}
-  <p class="compte">{{ lignes|length }} énoncés{% if nb %}, dont {{ nb }} corrigé{{ 's' if nb > 1 }} à la main{% endif %}</p>
-  <div class="defile">
-  <table class="donnees enonces">
-    <thead><tr><th scope="col">n°</th>{% for c in cases %}<th scope="col">{{ c.replace('N2_3', 'N2/3') }}</th>{% endfor %}</tr></thead>
-    {% for groupe in lignes|groupby('discours') %}
-      <tbody>
-        <tr class="groupe"><th colspan="{{ cases|length + 1 }}" scope="rowgroup">{{ groupe.grouper }}</th></tr>
-        {% for e in groupe.list %}
+{% for nom, _, _ in etat.discours() %}
+  {% if not filtre or filtre == nom %}
+    <details id="enonces-discours-{{ loop.index }}" class="enonces-discours"{% if filtre == nom or (not filtre and loop.first) %} open{% endif %}>
+      <summary>
+        <span>Discours {{ loop.index }}</span>
+        <span class="nom-discours">({{ nom }})</span>
+      </summary>
+      {% call(v, res) versions(resultats) %}
+        {% set lignes = res.corpus.enonces|selectattr('discours', 'equalto', nom)|list %}
+        {% set nb = namespace(total=0) %}
+        {% for e in lignes %}
+          {% if e.indice in etat.corrections.get(v, {}) %}
+            {% set nb.total = nb.total + 1 %}
+          {% endif %}
+        {% endfor %}
+        <p class="compte">{{ lignes|length }} énoncés{% if nb.total %}, dont {{ nb.total }} corrigé{{ 's' if nb.total > 1 }} à la main{% endif %}</p>
+        <div class="defile">
+        <table class="donnees enonces">
+          <thead><tr><th scope="col">n°</th>{% for c in cases %}<th scope="col">{{ c.replace('N2_3', 'N2/3') }}</th>{% endfor %}</tr></thead>
+          <tbody>
+          {% for e in lignes %}
           {% set corr = etat.corrections.get(v, {}).get(e.indice, {}) %}
           <tr id="e{{ v }}-{{ e.indice }}" title="{{ e.source }}">
             <td class="num"><a href="{{ url_for('enonce_corriger', version=v, indice=e.indice) }}" title="Corriger l'énoncé {{ e.indice }}">{{ e.indice }}</a></td>
             {% for valeur in e.cases() %}{% set c = cases[loop.index0] %}<td class="listing{{ ' vide' if valeur == 'Ø' }}{{ ' corrige' if c in corr }}"{% if c in corr %} title="corrigé à la main"{% endif %}>{{ valeur }}</td>{% endfor %}
           </tr>
-        {% endfor %}
-      </tbody>
-    {% endfor %}
-  </table>
-  </div>
-{% endcall %}
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+      {% endcall %}
+    </details>
+  {% endif %}
+{% endfor %}
 {% set res0 = resultats.values()|first %}
 {% if filtre %}{% set anaphores = anaphores|selectattr('discours', 'equalto', filtre)|list %}{% endif %}
 <section class="anaphores" aria-labelledby="titre-anaphores">
@@ -81,7 +93,7 @@
               {% endif %}
               <h4>Énoncés extraits de cette phrase</h4>
               {% if a['enonces_extraits'] %}
-                <ul>{% for enonce in a['enonces_extraits'] %}<li><strong>E{{ enonce.indice }}</strong> — {{ enonce.resume }}</li>{% endfor %}</ul>
+                <ul>{% for enonce in a['enonces_extraits'] %}<li><strong>E{{ enonce.indice }}</strong> : {{ enonce.resume }}</li>{% endfor %}</ul>
               {% else %}
                 <p class="discret">Aucun énoncé extrait directement de cette phrase.</p>
               {% endif %}

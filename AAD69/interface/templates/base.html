@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-largeur-contenu="wide" data-taille-texte="large">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AAD69 — {% block titre %}{% endblock %}</title>
+<title>AAD69 | {% block titre %}{% endblock %}</title>
 <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
 <link rel="stylesheet" href="{{ url_for('static', filename='fontes/fontes.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
@@ -27,15 +27,6 @@
       <button name="version" value="{{ valeur }}" class="version-{{ valeur }}" aria-pressed="{{ 'true' if etat.version_affichee == valeur else 'false' }}">{{ libelle }}</button>
     {% endfor %}
   </form>
-  <aside class="apparence" aria-labelledby="titre-apparence">
-    <h2 id="titre-apparence" class="sr-only">Apparence</h2>
-    <fieldset>
-      <legend class="sr-only">Taille du texte</legend>
-      <label title="Texte petit"><input type="radio" name="taille-texte" value="small"> <span aria-hidden="true" class="a-petit">A</span><span class="sr-only">Petite</span></label>
-      <label title="Texte standard"><input type="radio" name="taille-texte" value="standard" checked> <span aria-hidden="true" class="a-moyen">A</span><span class="sr-only">Standard</span></label>
-      <label title="Texte grand"><input type="radio" name="taille-texte" value="large"> <span aria-hidden="true" class="a-grand">A</span><span class="sr-only">Grande</span></label>
-    </fieldset>
-  </aside>
   <button class="reglages-lien{{ ' modifies' if ecarts }}" type="button" data-ouvre="reglages">
     <span>{% if ecarts %}Réglages modifiés ({{ ecarts|length }}){% else %}Réglages du livre{% endif %}</span>
   </button>
@@ -54,9 +45,6 @@
         </a></li>
       {% endfor %}
     </ol>
-    <p class="legende-etapes" aria-hidden="true">
-      <span class="statut-pret">prêt</span><span class="statut-vide">vide</span><span class="statut-attente">à venir</span>
-    </p>
   </nav>
 
   <main>
@@ -132,7 +120,7 @@
           <thead><tr><th></th>{% for c in cases %}<th>{{ c.replace('N2_3', 'N2/3') }}</th>{% endfor %}</tr></thead>
           <tbody>
             <tr><th>identiques</th>{% for c in cases %}<td><input type="number" min="0" max="50" name="poids_id_{{ c }}" value="{{ r.poids.identiques[c] }}" class="{{ 'ecart' if r.poids.identiques[c] != livre.poids.identiques[c] }}" aria-label="poids {{ c }} identiques"></td>{% endfor %}</tr>
-            <tr><th>vides</th>{% for c in cases %}<td>{% if livre.poids.vides[c] is not none %}<input type="number" min="0" max="50" name="poids_vide_{{ c }}" value="{{ r.poids.vides[c] }}" class="{{ 'ecart' if r.poids.vides[c] != livre.poids.vides[c] }}" aria-label="poids {{ c }} vides">{% else %}—{% endif %}</td>{% endfor %}</tr>
+            <tr><th>vides</th>{% for c in cases %}<td>{% if livre.poids.vides[c] is not none %}<input type="number" min="0" max="50" name="poids_vide_{{ c }}" value="{{ r.poids.vides[c] }}" class="{{ 'ecart' if r.poids.vides[c] != livre.poids.vides[c] }}" aria-label="poids {{ c }} vides">{% else %}s.o.{% endif %}</td>{% endfor %}</tr>
           </tbody>
         </table>
         <label class="champ">Deux copules ε / ε (case V)

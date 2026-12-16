@@ -25,7 +25,7 @@ for chemin in (CODE_ROOT, MODULES):
     if str(chemin) not in sys.path:
         sys.path.insert(0, str(chemin))
 
-from flask import Flask, Response, abort, redirect, render_template, request, url_for  # noqa: E402
+from flask import Flask, Response, abort, redirect, render_template, request, send_from_directory, url_for  # noqa: E402
 
 from aad69.analyse import analyser_texte, stanza_disponible  # noqa: E402
 from aad69.anaphores import Resolution  # noqa: E402
@@ -426,7 +426,7 @@ def creer_app(mode_developpement: bool = False) -> Flask:
             else:
                 e.dire("ok", f"Lecture faite : {n} suggestion{'s' if n > 1 else ''} appliquée{'s' if n > 1 else ''} par défaut"
                        + (f", {rejets} réponse{'s' if rejets > 1 else ''} écartée{'s' if rejets > 1 else ''} par la validation" if rejets else "")
-                       + ". Tu peux refuser ou modifier chaque suggestion.")
+                       + ". Vous pouvez refuser ou modifier chaque suggestion.")
         blocs = []
         for nom, phrases in (e.phrases or {}).items():
             lecture = e.lectures.get(nom)
@@ -481,7 +481,7 @@ def creer_app(mode_developpement: bool = False) -> Flask:
             return redirect(url_for("linguiste"))
         etat().dire("ok", f"Lecture faite : {n} suggestion{'s' if n > 1 else ''} appliquée{'s' if n > 1 else ''} par défaut"
                     + (f", {rejets} réponse{'s' if rejets > 1 else ''} écartée{'s' if rejets > 1 else ''} par la validation" if rejets else "")
-                    + ". Tu peux refuser ou modifier chaque suggestion.")
+                    + ". Vous pouvez refuser ou modifier chaque suggestion.")
         return redirect(url_for("linguiste"))
 
     @app.post("/linguiste/decision")
@@ -623,9 +623,12 @@ def creer_app(mode_developpement: bool = False) -> Flask:
         e = etat()
         noms = [d for d, _, _ in e.discours()]
         choisi = request.args.get("discours") or (noms[0] if noms else "")
+        vue = request.args.get("vue", "boites")
+        if vue not in ("boites", "numeros"):
+            vue = "boites"
         graphes, operateurs, phrases_par_enonce = {}, {}, {}
         for version, res in e.calculer().items():
-            graphes[version] = graphe_svg(res, choisi)
+            graphes[version] = graphe_svg(res, choisi, mode=vue)
             enonces = [enonce for enonce in res.corpus.enonces if enonce.discours == choisi]
             indices = {enonce.indice for enonce in enonces}
             codes = {
@@ -645,7 +648,17 @@ def creer_app(mode_developpement: bool = False) -> Flask:
                 )
                 phrases_par_enonce[version][str(enonce.indice)] = phrases.get(phrase_id, "")
         return page("relations.html", "relations", discours=noms, choisi=choisi, graphes=graphes,
-                    operateurs=operateurs, phrases_par_enonce=phrases_par_enonce)
+                    operateurs=operateurs, phrases_par_enonce=phrases_par_enonce, vue=vue)
+
+    @app.get("/glossaire")
+    def glossaire():
+        """Affiche le glossaire des opérateurs et connecteurs."""
+        docs = CODE_ROOT.parent / "docs"
+        return send_from_directory(
+            docs,
+            "glossaire-relations.html",
+            mimetype="text/html",
+        )
 
     @app.get("/comparaison")
     @exige_corpus

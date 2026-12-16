@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import Counter
 
+from aad69.arcs_svg import arbre_arcs as arbre_arcs
 from aad69.modele import CASES, OPERATEURS_1969, VIDE, Enonce
 from aad69.pipeline import Resultats
 
@@ -24,14 +25,14 @@ LIBELLES_1972 = {
 SYMBOLES_MATRICE = {
     "ORIGINES_COMMUNES": ("⊕", "⊕"), "INCLUT": ("⊃", "⊂"), "INTERSECTION": ("∩", "∩"),
     "DEP1": ("⇒1", "⇐1"), "DEP2": ("⇒2", "⇐2"), "DEP3": ("→3", "←3"), "DEP4": ("→4", "←4"),
-    "RECIPROQUE": ("—", "—"), "DISJOINTS": ("∥", "∥"),
+    "RECIPROQUE": ("⇄", "⇄"), "DISJOINTS": ("∥", "∥"),
     "IDORG": ("=", "="), "INCLU": ("⊂", "⊃"), "INTER": ("∩", "∩"),
     "DEPENDANCE_POSSIBLE": ("→?", "←?"), "DEPENDANCE_POSSIBLE_RECIPROQUE": ("↔?", "↔?"), "AUCUNE": ("", ""),
 }
 
 LEGENDE_MATRICE = {
     "1969": "⊕ origines communes · ⊃/⊂ inclusion · ∩ intersection · ⇒1 ⇒2 →3 →4 dépendance (degrés 1 à 4, "
-            "la flèche part du domaine qui commande) · — réciproque · ∥ disjoints",
+            "la flèche part du domaine qui commande) · ⇄ réciproque · ∥ disjoints",
     "1972": "= IDORG · ⊂/⊃ INCLU (« x ⊂ y » : x INCLU y) · ∩ INTER · →? dépendance possible · "
             "↔? dépendance possible dans les deux sens · vide : aucune relation",
 }
@@ -150,6 +151,24 @@ def table_domaines(res: Resultats) -> list[dict]:
     return lignes
 
 
+def relations_par_domaine(res: Resultats) -> list[dict]:
+    """Prépare les relations 1972 sous forme de lignes, regroupées par domaine."""
+    if res.reglages.version != "1972":
+        return []
+
+    p = _par_indice(res)
+    groupes = []
+    for nom, domaine in res.domaines.items():
+        relations = [
+            {"gauche": r.gauche, "texte_gauche": resume(p[r.gauche]),
+             "operateur": operateur(r.operateur, "1972"),
+             "droit": r.droit, "texte_droit": resume(p[r.droit])}
+            for r in domaine.relations
+        ]
+        groupes.append({"nom": nom, "titre": f"{len(relations)} relations", "relations": relations})
+    return groupes
+
+
 def synthese_domaines(res: Resultats) -> list[dict]:
     """Résume chaque domaine sur une ligne, à la manière de l'annexe III (p. 125).
 
@@ -194,7 +213,7 @@ def table_hyperdomaines(res: Resultats, noms: dict[int, str] | None = None) -> l
     """Prépare une ligne par hyperdomaine, avec les domaines et le nom donné par l'analyste."""
     noms = noms or {}
     return [{"hyperdomaine": f"H{h.numero}", "domaines": ", ".join(h.domaines),
-             "origine commune à tous": ("— (domaine seul)" if len(h.domaines) == 1 else
+             "origine commune à tous": ("(domaine seul)" if len(h.domaines) == 1 else
                                         ", ".join(map(str, sorted(h.origine_commune))) or "AUCUNE"),
              "nom (analyste)": noms.get(h.numero, "")} for h in res.hyperdomaines]
 

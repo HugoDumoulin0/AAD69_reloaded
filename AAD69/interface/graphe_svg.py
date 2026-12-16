@@ -1,10 +1,10 @@
 """Dessin du graphe d'un discours en SVG (Python pur, sans Graphviz).
 
-Comme les graphes du manuel (p. 40-41) : les énoncés sont des boîtes, les relations des flèches
-étiquetées par leur opérateur. Disposition en couches de gauche à droite : un énoncé est placé
-une colonne après le plus éloigné de ses prédécesseurs (plus long chemin depuis une source).
+Le mode par défaut reprend les graphes du manuel (p. 40-41) : les énoncés sont des boîtes, les
+relations des flèches étiquetées, disposées en couches de gauche à droite. Le mode « numeros »
+reproduit la figure du livre de 1969 (p. 116), dérivée du tableau des relations (p. 115).
 La relation d'ordre φα n'est pas une dépendance (décision R2) : elle ne compte pas pour la
-disposition, et elle est dessinée en pointillés.
+disposition en couches, et elle est dessinée en pointillés.
 
 Remarque 4 (Hugo) : chaque arête est un <g class="lien op-XXX"> cliquable, avec
   - une classe par opérateur (op-delta1, op-phi2, op-phi-alpha…) pour filtrer le graphe
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from html import escape
 
+from aad69.modele import Enonce, RelationBinaire
 from aad69.pipeline import Resultats
 
 from .tables import operateur, resume
@@ -29,7 +30,7 @@ MARGE = 12
 
 
 def _slug(op: str) -> str:
-    """Transforme un nom d'opérateur en classe CSS sûre (delta1 -> delta1, phi_alpha -> phi-alpha)."""
+    """Remplace les caractères non alphanumériques pour former une classe CSS."""
     return "".join(c if c.isalnum() else "-" for c in op)
 
 
@@ -60,12 +61,105 @@ def _couches(noeuds: list[int], aretes: list[tuple[int, int]]) -> dict[int, int]
     return couche
 
 
-def graphe_svg(res: Resultats, discours: str, operateurs: set[str] | None = None) -> str:
+def _graphe_numeros(
+    res: Resultats,
+    discours: str,
+    enonces: list[Enonce],
+    rels: list[RelationBinaire],
+) -> str:
+    """Dessine le tableau des relations du livre de 1969 (p. 115-116)."""
+    version = res.reglages.version
+    triplets_par_ligne = 3
+    largeur_cellule, hauteur_ligne = 66, 48
+    rayon, marge = 13, 14
+    positions: dict[int, tuple[int, int]] = {}
+
+    for index, relation in enumerate(rels):
+        ligne, triplet = divmod(index, triplets_par_ligne)
+        positions.setdefault(relation.gauche, (triplet * 3, ligne))
+        positions.setdefault(relation.droit, (triplet * 3 + 2, ligne))
+
+    index_isole = (
+        (len(rels) + triplets_par_ligne - 1) // triplets_par_ligne
+    ) * triplets_par_ligne
+    for enonce in enonces:
+        if enonce.indice not in positions:
+            ligne, triplet = divmod(index_isole, triplets_par_ligne)
+            positions[enonce.indice] = (triplet * 3, ligne)
+            index_isole += 1
+
+    nombre_lignes = max(
+        (ligne for _, ligne in positions.values()),
+        default=-1,
+    ) + 1
+    largeur_svg = 2 * marge + triplets_par_ligne * 3 * largeur_cellule
+    hauteur_svg = 2 * marge + nombre_lignes * hauteur_ligne
+    centres: dict[int, tuple[float, float]] = {
+        indice: (
+            marge + colonne * largeur_cellule + largeur_cellule / 2,
+            marge + ligne * hauteur_ligne + hauteur_ligne / 2,
+        )
+        for indice, (colonne, ligne) in positions.items()
+    }
+
+    lignes_svg = [
+        f'<svg class="graphe numeros" viewBox="0 0 {largeur_svg} {hauteur_svg}" '
+        f'width="{largeur_svg}" height="{hauteur_svg}" role="img" '
+        f'aria-label="Graphe du discours {escape(discours)}">',
+        '<defs><marker id="pointe-' + version + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" '
+        'markerHeight="7" orient="auto"><path d="M0 1L9 5L0 9" fill="none" stroke="currentColor" '
+        'stroke-width="1.5"/></marker></defs>',
+    ]
+
+    for index, relation in enumerate(rels):
+        ligne, triplet = divmod(index, triplets_par_ligne)
+        (x1, y1), (x2, y2) = centres[relation.gauche], centres[relation.droit]
+        dx, dy = x2 - x1, y2 - y1
+        distance = (dx * dx + dy * dy) ** 0.5 or 1
+        debut_x, debut_y = x1 + dx / distance * rayon, y1 + dy / distance * rayon
+        fin_x = x2 - dx / distance * (rayon + 3)
+        fin_y = y2 - dy / distance * (rayon + 3)
+        classe_arete = "arete ordre" if relation.operateur == "phi_alpha" else "arete"
+        etiquette = escape(operateur(relation.operateur, version))
+        etiquette_x = marge + (triplet * 3 + 1) * largeur_cellule + largeur_cellule / 2
+        etiquette_y = marge + ligne * hauteur_ligne + hauteur_ligne / 2 - 6
+        lignes_svg.append(
+            f'<g class="lien op-{_slug(relation.operateur)}" '
+            f'data-operateur="{escape(relation.operateur)}" data-gauche="{relation.gauche}" '
+            f'data-droit="{relation.droit}" tabindex="0" role="button">'
+            f'<title>E{relation.gauche} {etiquette} E{relation.droit}</title>'
+            f'<path class="{classe_arete}" d="M{debut_x:.0f} {debut_y:.0f} L{fin_x:.0f} {fin_y:.0f}" '
+            f'marker-end="url(#pointe-{version})"/>'
+            f'<text class="op" x="{etiquette_x:.0f}" y="{etiquette_y:.0f}" '
+            f'text-anchor="middle">{etiquette}</text></g>'
+        )
+
+    par_indice = {enonce.indice: enonce for enonce in enonces}
+    for indice in sorted(positions):
+        cx, cy = centres[indice]
+        libelle = escape(resume(par_indice[indice]))
+        lignes_svg.append(
+            f'<g class="noeud numero" data-i="{indice}"><title>E{indice} : {libelle}</title>'
+            f'<circle cx="{cx:.0f}" cy="{cy:.0f}" r="{rayon}"/>'
+            f'<text x="{cx:.0f}" y="{cy + 4:.0f}" text-anchor="middle">{indice}</text></g>'
+        )
+    lignes_svg.append("</svg>")
+    return "\n".join(lignes_svg)
+
+
+def graphe_svg(
+    res: Resultats,
+    discours: str,
+    operateurs: set[str] | None = None,
+    mode: str = "boites",
+) -> str:
     """Dessine les énoncés et relations d'un discours dans un fragment SVG.
 
     `operateurs` (optionnel) restreint les relations dessinées. Les nœuds du
     discours restent visibles pour conserver le contexte. Dans l'interface, le
     filtrage se fait côté client avec les classes op-XXX (voir app.js).
+    `mode` choisit entre les boîtes avec libellé et les cercles numérotés
+    (livre 1969, p. 116), dont le libellé reste disponible au survol.
     """
     v = res.reglages.version
     enonces = [e for e in res.corpus.enonces if e.discours == discours]
@@ -76,6 +170,9 @@ def graphe_svg(res: Resultats, discours: str, operateurs: set[str] | None = None
     rels = [r for r in res.corpus.relations if r.gauche in ids and r.droit in ids]
     if operateurs is not None:
         rels = [r for r in rels if r.operateur in operateurs]
+    if mode == "numeros":
+        return _graphe_numeros(res, discours, enonces, rels)
+
     couches = _couches([e.indice for e in enonces],
                        [(r.gauche, r.droit) for r in rels if r.operateur != "phi_alpha"])
 
@@ -112,7 +209,7 @@ def graphe_svg(res: Resultats, discours: str, operateurs: set[str] | None = None
         l.append(f'<g class="lien op-{_slug(r.operateur)}" data-operateur="{escape(r.operateur)}" '
                  f'data-gauche="{r.gauche}" data-droit="{r.droit}" tabindex="0" role="button">'
                  f'<title>E{r.gauche} {op} E{r.droit}</title>')
-        if x2 <= x1:  # même colonne ou retour : arc sur la droite des boîtes
+        if x2 <= x1:  # même colonne ou retour : arc sur la droite des nœuds
             x2 += largeur[r.droit]
             bord = max(x1, x2) + 28
             l.append(f'<path class="{classe}" d="M{x1:.0f} {y1:.0f} C{bord:.0f} {y1:.0f} {bord:.0f} {y2:.0f} {x2 + 2:.0f} {y2:.0f}" '
@@ -130,7 +227,7 @@ def graphe_svg(res: Resultats, discours: str, operateurs: set[str] | None = None
         ly = y1 + (y2 - y1) * (3 * t * t - 2 * t ** 3)
         l.append(f'<text class="op" x="{lx - 14:.0f}" y="{ly - 5:.0f}">{op}</text>')
         l.append("</g>")
-    # Ajoute les boîtes et leurs libellés au-dessus des flèches.
+    # Ajoute les nœuds au-dessus des flèches.
     for i, (x, y) in pos.items():
         l.append(f'<g class="noeud"><rect x="{x:.0f}" y="{y:.0f}" width="{largeur[i]:.0f}" height="{HAUTEUR}" rx="2"/>'
                  f'<text x="{x + 10:.0f}" y="{y + 19:.0f}">{escape(textes[i])}</text></g>')

@@ -21,7 +21,7 @@ Relations entre deux domaines Dx et Dy (1969, p. 106-107, testées dans l'ordre 
   DEP2   toute séquence de Dx commande…, sans que toute séquence de Dy dépende de Dx
   DEP3   certaines (pas toutes) séquences de Dx commandent…, et toute séquence de Dy dépend de Dx
   DEP4   certaines séquences de Dx commandent…, sans que toute séquence de Dy dépende de Dx
-  RECIPROQUE         Dx — Dy   des séquences de chacun commandent des séquences de l'autre
+  RECIPROQUE         Dx ⇄ Dy   des séquences de chacun commandent des séquences de l'autre
   DISJOINTS          Dx ∥ Dy   aucune origine commune, aucune dépendance
 
 Relations 1972 (p. 50) : IDORG (origines identiques), INCLU (Dj INCLU Di : origines de Dj
@@ -58,7 +58,7 @@ NON_DEPENDANCE = frozenset({"phi_alpha"})
 SYMBOLES_1969 = {
     "ORIGINES_COMMUNES": "⊕", "INCLUT": "⊃", "INTERSECTION": "∩",
     "DEP1": "⇒ (degré 1)", "DEP2": "⇒ (degré 2)", "DEP3": "→ (degré 3)", "DEP4": "→ (degré 4)",
-    "RECIPROQUE": "—", "DISJOINTS": "∥",
+    "RECIPROQUE": "⇄", "DISJOINTS": "∥",
 }
 
 

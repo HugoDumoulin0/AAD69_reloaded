@@ -20,9 +20,12 @@
       quadruplets formés sur paires de relations comparées (manuel, p. 45)</p>
   {% endif %}
 
-  {% for d in tables.paradigmes(res) %}{{ paradigme(d) }}{% else %}
-    <p class="vide">Aucun domaine : aucune zone de similitude avec ces réglages.</p>
-  {% endfor %}
+  <section class="tableau-domaines" aria-label="Domaines présentés par positions">
+    <h2 class="sous-titre">Domaines présentés par positions</h2>
+    {% for d in tables.paradigmes(res) %}{{ paradigme(d) }}{% else %}
+      <p class="vide">Aucun domaine : aucune zone de similitude avec ces réglages.</p>
+    {% endfor %}
+  </section>
 
   {% if v == '1969' and res.chaines %}
     <details><summary>Les {{ res.chaines|length }} chaînes</summary>
@@ -35,4 +38,29 @@
     </details>
   {% endif %}
 {% endcall %}
+
+{% set res_1972 = resultats.get('1972') %}
+{% if res_1972 and res_1972.domaines %}
+  <details class="lecture-domaines">
+    <summary>Lecture des relations individuelles (inspirée du manuel 1972, p. 52)</summary>
+    <p class="note">Chaque carte montre une relation calculée, de l'énoncé de gauche vers celui de droite.
+      Les résumés et codes du corpus sont conservés ; les formes de surface ne sont pas reconstruites.
+      Cette flèche indique le sens de la relation dans le modèle, pas les flèches verticales d'implication
+      de la figure du manuel.</p>
+    {% for d in tables.relations_par_domaine(res_1972) %}
+      <section class="lecture-domaine">
+        <h3>{{ d.nom }} <span>{{ d.titre }}</span></h3>
+        <div class="relations-domaines">
+          {% for r in d.relations %}
+            <article class="relation-domaine" aria-label="Relation {{ r.gauche }} vers {{ r.droit }}">
+              <span class="relation-enonce">E{{ r.gauche }} : {{ r.texte_gauche }}</span>
+              <span class="relation-operateur">{{ r.operateur }} <span aria-hidden="true">→</span></span>
+              <span class="relation-enonce">E{{ r.droit }} : {{ r.texte_droit }}</span>
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    {% endfor %}
+  </details>
+{% endif %}
 {% endblock %}
