@@ -38,11 +38,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .marque-texte { display: flex; align-items: baseline; gap: .6rem; }
 .marque-nom { font: 700 1.45rem/1 var(--titre); }
 .marque small { font-style: italic; color: var(--gris); font-size: .95rem; }
+.liens-externes { display: flex; align-items: center; gap: .9rem; flex: none; margin-left: auto; }
+.liens-externes a { display: inline-flex; align-items: center; gap: .35rem; color: inherit; text-decoration: none; font-size: .88rem; }
+.liens-externes a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.liens-externes svg { width: 1.15rem; height: 1.15rem; fill: currentColor; }
 .corpus-actuel { min-width: 0; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .95rem; }
 .corpus-actuel.vide { font-style: italic; }
 .corpus-actuel strong { color: var(--encre); }
 /* versions et taille du texte : de simples mots, celui choisi en gras et souligné */
-.versions { margin-left: auto; display: flex; align-items: baseline; flex: none; }
+.versions { margin-left: 0; display: flex; align-items: baseline; flex: none; }
 .versions button { border: 0; background: none; padding: 0 .55rem; cursor: pointer; color: var(--gris); font-size: .95rem; }
 .versions button + button { border-left: 1px solid var(--trait); }
 .versions button:hover { color: var(--encre); }
@@ -460,12 +464,15 @@ form.regroupement input, form.regroupement select { width: 7rem; font-style: nor
 @media (max-width: 1100px) {
   .marque small { display: none; }
 }
+@media (max-width: 1150px) {
+  .liens-externes a span { display: none; }
+}
 
 /* --- petits écrans ---------------------------------------------------------------------------- */
 @media (max-width: 960px) {
   .bandeau { flex-wrap: wrap; gap: .5rem 1.2rem; padding: .7rem 1rem; position: static; }
-  .corpus-actuel { order: 5; flex: 1 1 100%; white-space: normal; }
-  .versions { margin-left: auto; }
+  .liens-externes { margin-left: auto; }
+  .versions { margin-left: 0; }
   .cadre { grid-template-columns: minmax(0, 1fr); }
   .procedure { padding: .7rem 1rem; border-right: 0; border-bottom: 1px solid var(--trait); overflow-x: auto; }
   .procedure h2 { display: none; }
@@ -521,6 +528,7 @@ h1, h2, h3, .marque { font-family: var(--titre); }
 body.dark .bandeau { background: #27292D; }
 .bandeau .marque { color: #FFF; font-weight: 700; }
 .bandeau .marque small { color: #B1B4B7; font-family: var(--texte); }
+.bandeau .liens-externes { color: #EAECF0; }
 .bandeau .corpus-actuel { color: #B1B4B7; }
 .bandeau .corpus-actuel strong { color: #FFF; }
 .bandeau .versions { border: 1px solid #54595D; border-radius: 6px; overflow: hidden; }
