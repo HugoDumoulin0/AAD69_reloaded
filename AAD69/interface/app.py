@@ -25,7 +25,7 @@ for chemin in (CODE_ROOT, MODULES):
     if str(chemin) not in sys.path:
         sys.path.insert(0, str(chemin))
 
-from flask import Flask, Response, abort, redirect, render_template, request, send_from_directory, url_for  # noqa: E402
+from flask import Flask, Response, abort, redirect, render_template, request, url_for  # noqa: E402
 
 from aad69.analyse import analyser_texte, stanza_disponible  # noqa: E402
 from aad69.anaphores import Resolution  # noqa: E402
@@ -649,16 +649,6 @@ def creer_app(mode_developpement: bool = False) -> Flask:
                 phrases_par_enonce[version][str(enonce.indice)] = phrases.get(phrase_id, "")
         return page("relations.html", "relations", discours=noms, choisi=choisi, graphes=graphes,
                     operateurs=operateurs, phrases_par_enonce=phrases_par_enonce, vue=vue)
-
-    @app.get("/glossaire")
-    def glossaire():
-        """Affiche le glossaire des opérateurs et connecteurs."""
-        docs = CODE_ROOT.parent / "docs"
-        return send_from_directory(
-            docs,
-            "glossaire-relations.html",
-            mimetype="text/html",
-        )
 
     @app.get("/comparaison")
     @exige_corpus
