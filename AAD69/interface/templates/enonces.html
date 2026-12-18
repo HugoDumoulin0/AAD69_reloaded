@@ -82,29 +82,38 @@
           <td colspan="5">
             <section class="contexte-anaphore">
               <h3>Contexte de « {{ a['pronom'] }} »</h3>
-              <p><strong>Phrase :</strong> {{ a['texte_phrase'] }}</p>
+              <p><strong>Phrase :</strong> {% for segment in a['segments_phrase'] %}{% if segment.classe %}<mark class="{{ segment.classe }}">{{ segment.texte }}</mark>{% else %}{{ segment.texte }}{% endif %}{% endfor %}</p>
               {% if a['contexte'] %}
                 <p><strong>Autour de la phrase :</strong></p>
-                <ul class="phrases-contexte">
+                <div class="phrases-contexte">
                   {% for phrase in a['contexte'] %}
-                    <li{% if phrase.courante %} class="phrase-courante"{% endif %}>{{ phrase.texte }}</li>
+                    <p{% if phrase.courante %} class="phrase-courante"{% endif %}>{% for segment in phrase.segments %}{% if segment.classe %}<mark class="{{ segment.classe }}">{{ segment.texte }}</mark>{% else %}{{ segment.texte }}{% endif %}{% endfor %}</p>
                   {% endfor %}
-                </ul>
+                </div>
               {% endif %}
+              <p class="note"><strong>Résolution automatique :</strong>
+                {% if a['statut'] == 'résolue' %}antécédent trouvé par « {{ a['règle'] }} ».
+                {% else %}{{ a['raison_auto'] }}{% endif %}
+              </p>
+              <p class="note legende-anaphore">
+                <mark class="anaphore-pronom">Pronom</mark>
+                {% if a['statut'] == 'résolue' %}<mark class="anaphore-antecedent">Antécédent</mark>
+                {% else %}<mark class="anaphore-candidat">Antécédents possibles</mark>{% endif %}
+              </p>
               <h4>Énoncés extraits de cette phrase</h4>
               {% if a['enonces_extraits'] %}
                 <ul>{% for enonce in a['enonces_extraits'] %}<li><strong>E{{ enonce.indice }}</strong> : {{ enonce.resume }}</li>{% endfor %}</ul>
               {% else %}
                 <p class="discret">Aucun énoncé extrait directement de cette phrase.</p>
               {% endif %}
-              {% if a['statut'] == 'ambiguë' %}
+              {% if a['statut'] != 'résolue' %}
                 {% if a['options_antecedents'] %}
                   <form method="post" action="{{ url_for('anaphore_corriger') }}" class="correction-anaphore">
                     <input type="hidden" name="discours" value="{{ a['discours'] }}">
                     <input type="hidden" name="phrase" value="{{ a['phrase'] }}">
                     <input type="hidden" name="mot" value="{{ a['mot'] }}">
                     <fieldset>
-                      <legend>Quel(s) nom(s) désigne « {{ a['pronom'] }} » ? Sélectionnez une ou plusieurs réponses.</legend>
+                      <legend>Choisissez dans le contexte le ou les noms que désigne « {{ a['pronom'] }} ».</legend>
                       {% for option in a['options_antecedents'] %}
                         <label>
                           <input type="checkbox" name="antecedents" value="{{ option.cle }}">

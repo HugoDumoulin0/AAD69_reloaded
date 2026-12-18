@@ -43,7 +43,7 @@ import re
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
-from .anaphores import PRONOMS_ADVERBIAUX, PRONOMS_PERSONNELS, Cle, Resolution
+from .anaphores import PRONOMS_ADVERBIAUX, PRONOMS_PERSONNELS, RELATIFS, Cle, Resolution
 from .conllu import Phrase
 from .commun import lemme_nominal
 
@@ -282,7 +282,7 @@ def _cree_cycle(phrase: Phrase, mot: int, tete: int) -> bool:
     return False
 
 
-def _valider(item, par_id: dict[str, Phrase]) -> Decision:
+def _valider(item, par_id: dict[str, Phrase], autoriser_relatifs: bool = False) -> Decision:
     if not isinstance(item, dict):
         raise Invalide("élément qui n'est pas un objet")
     genre, sent_id, mot_id = item.get("type"), item.get("sent_id"), item.get("mot")
@@ -292,8 +292,13 @@ def _valider(item, par_id: dict[str, Phrase]) -> Decision:
         raise Invalide("mot inexistant")
     raison = item.get("raison") if isinstance(item.get("raison"), str) else ""
     if genre == "anaphore":
-        if mot.upos != "PRON" or mot.forme.lower() not in PRONOMS_A_LIRE:
-            raise Invalide(f"« {mot.forme} » n'est pas un pronom personnel de 3e personne (ni y, en)")
+        relatif = (
+            autoriser_relatifs and mot.upos == "PRON"
+            and mot.forme.lower() in RELATIFS
+            and mot.traits.get("PronType", "Rel") == "Rel"
+        )
+        if mot.upos != "PRON" or (mot.forme.lower() not in PRONOMS_A_LIRE and not relatif):
+            raise Invalide(f"« {mot.forme} » n'est pas un pronom traité comme anaphore")
         antecedents = []
         for ant in item.get("antecedents") or []:
             p = par_id.get(ant.get("sent_id")) if isinstance(ant, dict) else None
@@ -723,7 +728,8 @@ def ajouter(lecture: Lecture, phrases: list[Phrase], sent_id: str, mot: int, ant
             raison: str = "") -> Decision:
     """L'analyste ajoute une anaphore sur un pronom où le LLM n'a rien décidé."""
     par_id = {p.sent_id: p for p in phrases}
-    nouvelle = _valider(_item("anaphore", sent_id, mot, antecedents, 0, "", raison), par_id)
+    nouvelle = _valider(_item("anaphore", sent_id, mot, antecedents, 0, "", raison), par_id,
+                        autoriser_relatifs=True)
     if any(x.cle == nouvelle.cle for x in lecture.decisions):
         raise Invalide("ce pronom a déjà une décision : modifiez-la")
     nouvelle = replace(nouvelle, raison=raison or "ajoutée par l'analyste", etat="acceptee", source="analyste")

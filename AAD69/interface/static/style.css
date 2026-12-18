@@ -400,14 +400,23 @@ table.poids { border-collapse: collapse; margin: .4rem 0 .6rem; font-size: .85re
 .ouvrir-anaphore { font: inherit; }
 .contexte-anaphore { min-width: 32rem; max-width: 75ch; padding: .5rem 1rem 1rem; }
 .contexte-anaphore h3 { margin-top: .2rem; }
-.phrases-contexte { padding-left: 1.4rem; }
+.phrases-contexte { padding-left: 0; }
+.phrases-contexte p { margin: .35rem 0; }
 .phrases-contexte .phrase-courante { font-weight: 700; }
+.contexte-anaphore mark { padding: .05em .18em; border-radius: 3px; }
+.contexte-anaphore mark.anaphore-pronom { background: #ffe2a8; color: #382600; }
+.contexte-anaphore mark.anaphore-antecedent { background: #cce9d7; color: #123b22; }
+.contexte-anaphore mark.anaphore-candidat { background: #d7e8ff; color: #17365f; text-decoration: underline dotted; }
+.legende-anaphore mark { margin-right: .4rem; }
 .correction-anaphore { margin-top: 1.2rem; }
 .correction-anaphore fieldset { display: flex; flex-wrap: wrap; gap: .6rem 1rem; padding: .7rem; }
 .correction-anaphore label { display: flex; gap: .45rem; align-items: flex-start; }
 .correction-anaphore label span { display: grid; }
 .correction-anaphore label small { max-width: 55ch; white-space: normal; }
 .correction-anaphore button { margin-top: .8rem; }
+body.dark .contexte-anaphore mark.anaphore-pronom { background: #60491e; color: #fff1ce; }
+body.dark .contexte-anaphore mark.anaphore-antecedent { background: #214a32; color: #d8f6df; }
+body.dark .contexte-anaphore mark.anaphore-candidat { background: #263f61; color: #e0edff; }
 
 /* --- regroupements ---------------------------------------------------------------------------- */
 form.regroupement { display: flex; flex-wrap: wrap; gap: .8rem 1.4rem; align-items: end; margin: 0 0 1.4rem; }
