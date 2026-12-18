@@ -122,11 +122,8 @@ def _resume_corpus(e: Etat) -> dict[str, int | str]:
     }
 
 
-def _options_antecedents(phrases: list[Phrase], sent_id: str, mot_id: int,
-                         resolution: Resolution) -> list[dict[str, str]]:
-    """Associe les candidats ambigus aux noms réels que l'analyste peut sélectionner."""
-    candidats = {candidat.casefold() for candidat in resolution.candidats}
-    composantes = {part.strip() for candidat in candidats for part in candidat.split(" et ")}
+def _options_antecedents(phrases: list[Phrase], sent_id: str, mot_id: int) -> list[dict[str, str]]:
+    """Liste les noms des phrases proches que l'analyste peut choisir."""
     par_id = {phrase.sent_id: phrase for phrase in phrases}
     from aad69.linguiste import candidats as noms_candidats
     options = []
@@ -135,14 +132,57 @@ def _options_antecedents(phrases: list[Phrase], sent_id: str, mot_id: int,
             continue
         phrase = par_id[phrase_id]
         mot = phrase.mots[candidat_id]
-        if not {mot.lemme.casefold(), mot.forme.casefold()}.intersection(composantes):
-            continue
         options.append({
             "cle": f"{phrase_id}|{candidat_id}",
             "forme": mot.forme,
             "phrase": phrase.texte,
         })
     return options
+
+
+def _segments_anaphore(phrase: Phrase, marques: dict[int, str]) -> list[dict[str, str]]:
+    """Découpe le texte pour mettre en évidence les mots désignés sans perdre sa ponctuation."""
+    import re
+
+    positions = []
+    for mot_id, classe in marques.items():
+        mot = phrase.mots.get(mot_id)
+        if mot is None or not mot.forme:
+            continue
+        rang = sum(
+            precedent.forme.casefold() == mot.forme.casefold()
+            for precedent in phrase.mots.values()
+            if precedent.id < mot_id
+        )
+        avant = r"(?<!\w)" if mot.forme[0].isalnum() else ""
+        apres = r"(?!\w)" if mot.forme[-1].isalnum() else ""
+        occurrences = list(re.finditer(avant + re.escape(mot.forme) + apres, phrase.texte, re.IGNORECASE))
+        if rang < len(occurrences):
+            occurrence = occurrences[rang]
+            positions.append((occurrence.start(), occurrence.end(), classe))
+
+    positions.sort()
+    segments, debut = [], 0
+    for debut_marque, fin_marque, classe in positions:
+        if debut_marque < debut:
+            continue
+        if debut_marque > debut:
+            segments.append({"texte": phrase.texte[debut:debut_marque], "classe": ""})
+        segments.append({"texte": phrase.texte[debut_marque:fin_marque], "classe": classe})
+        debut = fin_marque
+    if debut < len(phrase.texte):
+        segments.append({"texte": phrase.texte[debut:], "classe": ""})
+    return segments or [{"texte": phrase.texte, "classe": ""}]
+
+
+def _raison_anaphore(statut: str, regle: str) -> str:
+    """Explique en langage courant pourquoi la règle n'a pas choisi un antécédent."""
+    raisons = {
+        "relatif sans acl:relcl": "Dans l’analyse syntaxique, le pronom relatif n’est pas relié à son nom antécédent.",
+        "aucun nom accordé": "Aucun nom candidat ne satisfait les critères d’accord et de distance.",
+        "plusieurs candidats": "Plusieurs antécédents restent possibles; les règles ne permettent pas de les départager.",
+    }
+    return raisons.get(regle, f"La règle « {regle} » n’a pas identifié un antécédent unique ({statut}).")
 
 
 def _anaphores_pour_affichage(e: Etat, res: Resultats) -> list[dict]:
@@ -154,25 +194,63 @@ def _anaphores_pour_affichage(e: Etat, res: Resultats) -> list[dict]:
         phrases = phrases_par_discours.get(discours, [])
         index_phrase = next((i for i, phrase in enumerate(phrases) if phrase.sent_id == sent_id), None)
         if index_phrase is None:
-            ligne.update(contexte=[], enonces_extraits=[], options_antecedents=[], texte_phrase="")
+            ligne.update(
+                contexte=[],
+                enonces_extraits=[],
+                options_antecedents=[],
+                texte_phrase="",
+                segments_phrase=[],
+                raison_auto="",
+            )
             continue
 
         phrase_courante = phrases[index_phrase]
-        ligne["contexte"] = [
-            {"texte": phrase.texte, "courante": phrase.sent_id == sent_id}
-            for phrase in phrases[max(0, index_phrase - 1):index_phrase + 2]
+        resolution = res.corpus.anaphores.get(discours, {}).get((sent_id, mot_id))
+        options = (
+            _options_antecedents(phrases, sent_id, mot_id)
+            if resolution and not resolution.resolue else []
+        )
+        options_par_phrase: dict[str, set[int]] = {}
+        for option in options:
+            phrase_option, mot_option = option["cle"].rsplit("|", 1)
+            options_par_phrase.setdefault(phrase_option, set()).add(int(mot_option))
+        contexte = [
+            {
+                "segments": _segments_anaphore(
+                    phrase,
+                    {
+                        **({mot_id: "anaphore-pronom"} if phrase.sent_id == sent_id else {}),
+                        **(
+                            {resolution.antecedent[1]: "anaphore-antecedent"}
+                            if resolution and resolution.resolue and resolution.antecedent
+                            and phrase.sent_id == resolution.antecedent[0]
+                            else {
+                                candidat: "anaphore-candidat"
+                                for candidat in options_par_phrase.get(phrase.sent_id, set())
+                            }
+                        ),
+                    },
+                ),
+                "courante": phrase.sent_id == sent_id,
+            }
+            for phrase in phrases[max(0, index_phrase - 2):index_phrase + 2]
         ]
+        ligne["contexte"] = contexte
+        ligne["segments_phrase"] = next(
+            (phrase["segments"] for phrase in contexte if phrase["courante"]),
+            [{"texte": phrase_courante.texte, "classe": ""}],
+        )
         ligne["enonces_extraits"] = [
             {"indice": enonce.indice, "resume": tables.resume(enonce)}
             for enonce in res.corpus.enonces
             if enonce.discours == discours and enonce.source.startswith(f"{sent_id}:")
         ]
-        resolution = res.corpus.anaphores.get(discours, {}).get((sent_id, mot_id))
-        ligne["options_antecedents"] = (
-            _options_antecedents(phrases, sent_id, mot_id, resolution)
-            if resolution and resolution.statut == "ambiguë" else []
-        )
+        ligne["options_antecedents"] = options
         ligne["texte_phrase"] = phrase_courante.texte
+        ligne["raison_auto"] = (
+            _raison_anaphore(resolution.statut, resolution.regle)
+            if resolution and not resolution.resolue else ""
+        )
     return lignes
 
 
@@ -564,11 +642,11 @@ def creer_app(mode_developpement: bool = False) -> Flask:
         res = next(iter(resultats.values()), None)
         resolution = res.corpus.anaphores.get(discours, {}).get((sent_id, mot_id)) if res else None
         phrases = (e.phrases or {}).get(discours, [])
-        options = _options_antecedents(phrases, sent_id, mot_id, resolution) if resolution else []
+        options = _options_antecedents(phrases, sent_id, mot_id) if resolution else []
         autorises = {option["cle"] for option in options}
         selection = request.form.getlist("antecedents")
-        if not resolution or resolution.statut != "ambiguë":
-            e.dire("erreur", "Correction refusée : cette anaphore n'est plus ambiguë.")
+        if not resolution or resolution.resolue:
+            e.dire("erreur", "Correction refusée : cette anaphore est déjà résolue ou n'existe plus.")
             return redirect(url_for("enonces", discours=discours))
         if not selection or any(cle not in autorises for cle in selection):
             e.dire("erreur", "Correction refusée : sélectionnez un ou plusieurs antécédents proposés.")
