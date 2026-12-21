@@ -1,34 +1,72 @@
 {% extends "base.html" %}
-{% from "macros.html" import versions, paradigme, chiffres, tableau %}
+{% from "macros.html" import versions, chiffres, tableau %}
 {% block titre %}Domaines{% endblock %}
 {% block contenu %}
+
+{% macro groupe_operateurs(operateurs, version) -%}
+  {%- for op in operateurs -%}
+    {{- tables.operateur(op, version) -}}{%- if not loop.last %}, {% endif -%}
+  {%- endfor -%}
+{%- endmacro %}
+
+
 <header class="entete">
   <h1>Domaines</h1>
-  <p>Les termes rangés dans une même colonne se substituent les uns aux autres d'un discours à l'autre, sur un
-    fond commun. Pêcheux écrit chaque domaine ainsi, entre barres verticales (annexe III, p. 125).</p>
+  <p>Chaque domaine est affiché comme dans l'ouvrage. En 1969 : la synthèse de l'annexe III (Jeanne d'Arc, p. 125),
+    les chaînes puis les énoncés complets par position sont repliables ; la synthèse affiche une parenthèse par
+    position, variantes empilées entre barres verticales. Les énoncés sont aussi à l'étape Énoncés.
+    En 1972 : le tableau interprété du manuel (p. 52) ; chaque relation est écrite comme
+    une phrase, l'énoncé δ1 ou δ2 fondu dans le sujet ou le complément qu'il précise, les autres
+    connecteurs écrits en mots (PARCE QUE, SI) ; ce qui est commun s'écrit une fois, ce qui varie est
+    empilé entre barres verticales. Des termes qui varient ensemble restent sur la même ligne : on
+    n'empile jamais de combinaison absente du corpus. Les barres marquent une substitution symétrique ;
+    aucune flèche n'est tracée, l'orientation d'une substitution n'étant pas calculable automatiquement
+    dans la plupart des cas (manuel, p. 48-49). Notre notation est gardée (lemmes, codes L, U, DS…) :
+    la p. 52 est écrite en français courant, une réécriture que le programme ne fait pas.</p>
 </header>
 
 {% call(v, res) versions(resultats) %}
+
+  {% if res.reglages.zones_directes %}
+    <p class="note">Les zones inter-opérateurs exploratoires ne sont pas utilisées pour former ces chaînes et domaines.</p>
+  {% endif %}
   {% if v == '1969' %}
-    <p class="source">Le livre : chaînes de zones, puis homogénéité (Alg. 3 à 5).</p>
-    {{ chiffres([(res.zones|length, 'zones'), (res.chaines|length, 'chaînes'), (res.domaines|length, 'domaines')]) }}
+    <p class="source">Le livre : chaînes de zones, puis homogénéité (Alg. 3 à 5) ; affichage façon annexe III p. 124-125.</p>
+    {{ chiffres([(res.zones_pour_domaines|length, 'zones'), (res.chaines|length, 'chaînes'), (res.domaines|length, 'domaines')]) }}
   {% else %}
-    <p class="source">Le manuel : quadruplets reliés par transitivité (§ 3.22).</p>
-    {{ chiffres([(res.zones|length, 'quadruplets'), (res.domaines|length, 'domaines')]) }}
+    <p class="source">Le manuel : quadruplets reliés par transitivité (§ 3.22) ; affichage façon « tableau des domaines », p. 51-52.</p>
+    {{ chiffres([(res.zones_pour_domaines|length, 'quadruplets'), (res.domaines|length, 'domaines')]) }}
     <p class="coef">Homogénéité {{ res.coefficient|nombre }}
       <span class="barre" aria-hidden="true"><span style="width: {{ (res.coefficient * 100)|round(1) }}%"></span></span><br>
       quadruplets formés sur paires de relations comparées (manuel, p. 45)</p>
   {% endif %}
 
-  <section class="tableau-domaines" aria-label="Domaines présentés par positions">
-    <h2 class="sous-titre">Domaines présentés par positions</h2>
-    {% for d in tables.paradigmes(res) %}{{ paradigme(d) }}{% else %}
-      <p class="vide">Aucun domaine : aucune zone de similitude avec ces réglages.</p>
-    {% endfor %}
+  {% for nom, d in res.domaines.items() %}
+  <section class="domaine" aria-label="Domaine {{ nom }}">
+    {% if v == '1969' %}
+      <h2 class="sous-titre">{{ nom }} — groupe opérateur ({{ groupe_operateurs(d.groupe, v) }})</h2>
+      <details class="p52"><summary>1. Les chaînes du domaine : {{ d.chaines|length }} chaînes (annexe III, p. 124)</summary>
+        <div class="tableau-p52 tableau-chaines">{{ tables.chaines_annexe_III(d) }}</div>
+      </details>
+      <details class="p52"><summary>2. Les énoncés de chaque position (p. 125, « Et par conséquent »)</summary>
+        <div class="tableau-p52"><p>({{ groupe_operateurs(d.groupe, v) }})</p>{{ tables.enonces_annexe_III(res, d) }}</div>
+      </details>
+      <p class="note">3. La synthèse (p. 125, « Résultat que l'on peut synthétiser ainsi ») :</p>
+      <div class="tableau-p52 synthese-annexe3">({{ groupe_operateurs(d.groupe, v) }}) {{ tables.synthese_annexe_III(res, d) }}</div>
+      <details class="p52"><summary>La même synthèse à la manière du manuel (1972, p. 52)</summary>
+        <div class="tableau-p52">{{ tables.tableau_p52(res, d, v) }}</div>
+      </details>
+    {% else %}
+      <h2 class="sous-titre">{{ nom }} — connecteur {{ tables.operateur(d.connecteur, v) }}</h2>
+      <div class="tableau-p52">{{ tables.tableau_p52(res, d, v) }}</div>
+    {% endif %}
   </section>
+  {% else %}
+  <p class="vide">Aucun domaine : aucune zone de similitude avec ces réglages.</p>
+  {% endfor %}
 
   {% if v == '1969' and res.chaines %}
-    <details><summary>Les {{ res.chaines|length }} chaînes</summary>
+    <details><summary>Les {{ res.chaines|length }} chaînes (forme 1, annexe III p. 124)</summary>
       {{ tableau(tables.table_chaines(res), listing=['couples', 'séquences']) }}
     </details>
   {% endif %}
@@ -38,29 +76,4 @@
     </details>
   {% endif %}
 {% endcall %}
-
-{% set res_1972 = resultats.get('1972') %}
-{% if res_1972 and res_1972.domaines %}
-  <details class="lecture-domaines">
-    <summary>Lecture des relations individuelles (inspirée du manuel 1972, p. 52)</summary>
-    <p class="note">Chaque carte montre une relation calculée, de l'énoncé de gauche vers celui de droite.
-      Les résumés et codes du corpus sont conservés ; les formes de surface ne sont pas reconstruites.
-      Cette flèche indique le sens de la relation dans le modèle, pas les flèches verticales d'implication
-      de la figure du manuel.</p>
-    {% for d in tables.relations_par_domaine(res_1972) %}
-      <section class="lecture-domaine">
-        <h3>{{ d.nom }} <span>{{ d.titre }}</span></h3>
-        <div class="relations-domaines">
-          {% for r in d.relations %}
-            <article class="relation-domaine" aria-label="Relation {{ r.gauche }} vers {{ r.droit }}">
-              <span class="relation-enonce">E{{ r.gauche }} : {{ r.texte_gauche }}</span>
-              <span class="relation-operateur">{{ r.operateur }} <span aria-hidden="true">→</span></span>
-              <span class="relation-enonce">E{{ r.droit }} : {{ r.texte_droit }}</span>
-            </article>
-          {% endfor %}
-        </div>
-      </section>
-    {% endfor %}
-  </details>
-{% endif %}
 {% endblock %}

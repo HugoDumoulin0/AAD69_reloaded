@@ -1,6 +1,6 @@
-"""Pipeline complet : un corpus de plusieurs discours -> toutes les étapes d'AAD69.
+"""Pipeline complet : un corpus d'occurrences rattachées à des partitions -> les étapes d'AAD69.
 
-    corpus (énoncés + relations de chaque discours)
+    corpus (énoncés + relations de chaque occurrence, chacune dans une partition)
       -> 4. zones de similitude / quadruplets
       -> 5. domaines (1969 : chaînes + homogénéité ; 1972 : transitivité)
       -> 6. relations entre domaines
@@ -23,7 +23,7 @@ I3. Comme F et les déterminants sont codés différemment en 1969 et en 1972, l
     énoncés.
 I7. Les anaphores sont rétablies avant l'extraction (manuel § 3.12, p. 14, aad69/anaphores.py),
     sauf si le réglage `resoudre_anaphores` est désactivé. La table pronom -> antécédent de chaque
-    discours est gardée dans `Corpus.anaphores`, pour l'affichage et l'évaluation.
+    occurrence est gardée dans `Corpus.anaphores`, pour l'affichage et l'évaluation.
 I6. Les corrections faites à la main sont gardées À PART des énoncés produits automatiquement
     (`appliquer_corrections`) : on peut toujours voir la valeur d'origine, annuler une correction,
     et l'export dit ce qui a été corrigé. Une correction vaut pour UNE version (F et les
@@ -45,6 +45,8 @@ from .reglages import Reglages
 from .relations import relier
 from .relations_domaines import Dependances, RelationDomaines, origines, tableau
 
+CORPUS_PAR_DEFAUT = "corpus"
+
 # Le module linguiste est facultatif dans certaines installations. S'il manque,
 # le parcours par texte est désactivé ; le parcours à partir de tables reste disponible.
 try:
@@ -61,7 +63,8 @@ class Corpus:
     """Énoncés et relations qui constituent le corpus à analyser.
 
     `version` indique le codage des énoncés ; `None` signifie qu'ils ont été
-    fournis tels quels. `anaphores` conserve, pour chaque discours, les
+    fournis tels quels. `discours` est la partition du corpus et `occurrence`
+    nomme le texte concret. `anaphores` conserve, pour chaque occurrence, les
     résolutions appliquées aux pronoms.
     """
 
@@ -72,7 +75,7 @@ class Corpus:
 
     @property
     def discours(self) -> list[str]:
-        """Renvoie les noms des discours dans leur ordre d'apparition."""
+        """Renvoie les partitions de discours dans leur ordre d'apparition."""
         vus = []
         for e in self.enonces:
             if e.discours not in vus:
@@ -101,15 +104,17 @@ def _avec_latents(lecture, latents, discours):
 
 def corpus_depuis_discours(discours: dict[str, list[Phrase]], version: str = "1969",
                            anaphores: bool = True, lectures: dict | None = None,
-                           ensembles_1969: bool = False) -> Corpus:
-    """Extrait les énoncés et relations de discours déjà analysés en CoNLL-U.
+                           ensembles_1969: bool = False, partitions: dict[str, str] | None = None) -> Corpus:
+    """Extrait les énoncés et relations des occurrences déjà analysées en CoNLL-U.
 
-    Pour chaque discours, applique dans l'ordre les éventuelles corrections du
-    linguiste, les normalisations Grew, le rétablissement des anaphores,
-    l'extraction des énoncés puis le calcul des relations. Les indices sont
-    ensuite décalés pour être uniques dans l'ensemble du corpus (I1).
+    Chaque clé de `discours` nomme une occurrence. `partitions` associe chaque
+    occurrence à sa partition ; sans valeur fournie, toutes les occurrences
+    rejoignent un même corpus par défaut. Pour chaque occurrence, applique les corrections du linguiste,
+    les normalisations Grew, le rétablissement des anaphores, l'extraction des
+    énoncés puis le calcul des relations. Les indices sont ensuite décalés pour
+    être uniques dans l'ensemble du corpus (I1).
 
-    `lectures` associe un nom de discours à sa lecture du linguiste. Si le
+    `lectures` associe un nom d'occurrence à sa lecture du linguiste. Si le
     module linguiste est indisponible, cette fonction s'arrête avec un message
     explicite ; le parcours par tables reste disponible avec `corpus_depuis_tables`.
     `ensembles_1969` indique si les noms coordonnés forment un seul ensemble
@@ -142,8 +147,10 @@ def corpus_depuis_discours(discours: dict[str, list[Phrase]], version: str = "19
                                                            ensembles_1969=ensembles_1969)
         ancres = ajouter_latents(ancres, normalisees, _avec_latents(lecture, latents, nom), version)
         locales = relier(normalisees, ancres, version)
-        # Décale énoncés et extrémités des relations pour éviter les doublons entre discours.
-        enonces += [replace(e, indice=e.indice + decalage) for e, _ in ancres]
+        # Décale les indices ; chaque énoncé garde sa partition et son occurrence.
+        partition = (partitions or {}).get(nom, "").strip() or CORPUS_PAR_DEFAUT
+        enonces += [replace(e, indice=e.indice + decalage, discours=partition, occurrence=nom)
+                    for e, _ in ancres]
         relations += [replace(r, gauche=r.gauche + decalage, droit=r.droit + decalage) for r in locales]
         decalage += len(ancres)
     return Corpus(enonces, relations, version, tables_anaphores)
@@ -152,10 +159,12 @@ def corpus_depuis_discours(discours: dict[str, list[Phrase]], version: str = "19
 def corpus_depuis_tables(enonces: list[Enonce], relations: list[RelationBinaire]) -> Corpus:
     """Crée un corpus à partir d'énoncés et de relations déjà établis (I2).
 
+    Une partition vide est rattachée au corpus par défaut.
     Vérifie que chaque énoncé a un indice unique et que chaque relation renvoie
     à des indices présents dans la liste. Cette entrée n'a pas besoin de Grew,
     Stanza ni du module du linguiste.
     """
+    enonces = [replace(e, discours=e.discours.strip() or CORPUS_PAR_DEFAUT) for e in enonces]
     # Chaque indice doit désigner un seul énoncé dans tout le corpus.
     indices = [e.indice for e in enonces]
     if len(set(indices)) != len(indices):
@@ -208,12 +217,13 @@ class Resultats:
 
     reglages: Reglages
     corpus: Corpus
-    zones: list[Zone]
+    zones: list[Zone]                                               # affichage de l'étape 4
     chaines: list[Chaine] = field(default_factory=list)              # 1969 seulement
     domaines: dict[str, Domaine | Domaine1972] = field(default_factory=dict)  # "D1", "D2"…
     coefficient: float | None = None                                  # 1972 seulement
     relations_domaines: list[RelationDomaines] = field(default_factory=list)
     hyperdomaines: list[Hyperdomaine] = field(default_factory=list)
+    zones_pour_domaines: list[Zone] = field(default_factory=list)   # mêmes opérateurs, étapes 5+
 
     @property
     def origines(self) -> dict[str, set[int]]:
@@ -227,21 +237,35 @@ def executer(corpus: Corpus, reglages: Reglages | None = None) -> Resultats:
     Si aucun réglage n'est fourni, utilise les valeurs par défaut de `Reglages`.
     Les étapes 5 et 7 suivent ensuite la version choisie (1969 ou 1972).
     """
-    # Calcule les zones de similitude à partir des énoncés et relations du corpus.
     r = reglages or Reglages()
-    zones = zones_de_similitude(corpus.enonces, corpus.relations, r.poids, r.borne, r.regle,
-                                r.intermediaires, r.annulation, r.operateurs_exclus)
+    if r.version == "1972":
+        enonces_comparaison = [
+            replace(e, discours=e.occurrence or e.discours or f"texte-{e.indice}")
+            for e in corpus.enonces
+        ]
+    else:
+        enonces_comparaison = corpus.enonces
+    zones = zones_de_similitude(
+        enonces_comparaison, corpus.relations, r.poids, r.borne, r.regle,
+        r.intermediaires, r.annulation, r.operateurs_exclus,
+        zones_directes=r.zones_directes, meme_discours=(r.version == "1969"),
+        intra_occurrence=r.zones_intra,
+    )
     res = Resultats(r, corpus, zones)
+    zones_pour_domaines = [zone for zone in zones if not zone.directe]
+    res.zones_pour_domaines = zones_pour_domaines
 
     # En 1969, les zones sont assemblées en chaînes puis en domaines.
     if r.version == "1969":
-        res.chaines = chaines_de_similitude(zones)
+        res.chaines = chaines_de_similitude(zones_pour_domaines)
         liste = domaines(res.chaines, {e.indice: e for e in corpus.enonces}, r.critere_homogeneite,
                          r.poids, r.borne, r.regle)
     else:
         # En 1972, les domaines sont regroupés par transitivité ; on calcule aussi le coefficient.
-        liste = domaines_par_transitivite(zones)
-        res.coefficient = coefficient_homogeneite(corpus.enonces, corpus.relations, zones, r.operateurs_exclus)
+        liste = domaines_par_transitivite(zones_pour_domaines)
+        res.coefficient = coefficient_homogeneite(
+            enonces_comparaison, corpus.relations, zones_pour_domaines, r.operateurs_exclus
+        )
     # Attribue des identifiants lisibles aux domaines calculés.
     res.domaines = {f"D{i}": d for i, d in enumerate(liste, 1)}
 

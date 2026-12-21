@@ -4,7 +4,7 @@
 {% block contenu %}
 <header class="entete">
   <h1>Relations entre énoncés</h1>
-  <p>Chaque discours devient un graphe où les énoncés sont reliés par des opérateurs.</p>
+  <p>Chaque occurrence devient un graphe où les énoncés sont reliés par des opérateurs. Les occurrences sont regroupées par partition de discours.</p>
   <p class="note">Une ligne « à vérifier » garde le codage prudent de Stanza (α/08). Vérifiez manuellement si le complément
     en « à » désigne un lieu ou un destinataire avant d'utiliser cette relation.</p>
 </header>
@@ -16,7 +16,7 @@
     de la documentation du projet.</p>
 </details>
 
-<nav class="filtre" aria-label="Discours">
+<nav class="filtre" aria-label="Partitions de discours">
   {% for nom in discours %}<a href="{{ url_for('relations', discours=nom, vue=vue) }}"{% if nom == choisi %} aria-current="page"{% endif %}>{{ nom }}</a>{% endfor %}
 </nav>
 
@@ -60,7 +60,7 @@
 
     {% set lignes = tables.table_relations(res)|selectattr('discours', 'equalto', choisi)|list %}
     <details class="relations-repliables">
-      <summary class="sous-titre">{{ lignes|length }} relations dans « {{ choisi }} »</summary>
+      <summary class="sous-titre">{{ lignes|length }} relations dans la partition « {{ choisi }} »</summary>
       {% if lignes %}
         <div class="defile">
           <table class="donnees table-relations" data-triable>

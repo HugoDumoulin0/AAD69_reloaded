@@ -3,7 +3,8 @@
 {% block contenu %}
 <header class="entete">
   <h1>Corriger l'énoncé {{ original.indice }}</h1>
-  <p>Version {{ version }}, discours {{ original.discours }}. La colonne de gauche garde ce que l'extraction automatique
+  <p>Version {{ version }}, partition {{ original.discours }}{% if original.occurrence %}, occurrence {{ original.occurrence }}{% endif %}.
+    La colonne de gauche garde ce que l'extraction automatique
     a produit ; seules les cases que vous changez sont enregistrées comme corrections (décision I6).
     Une case laissée vide vaut Ø.</p>
 </header>

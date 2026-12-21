@@ -7,8 +7,15 @@ if (formulaireTextes) {
   const modeleCarte = formulaireTextes.querySelector("[data-modele-carte-discours]");
   const lienSansJavaScript = formulaireTextes.querySelector(".ajout-sans-js");
 
+  const ajusterHauteur = (champ) => {
+    champ.style.height = "auto";
+    const bordures = champ.offsetHeight - champ.clientHeight;
+    champ.style.height = `${champ.scrollHeight + bordures}px`;
+  };
   const compter = (carte) => {
-    const texte = carte.querySelector("textarea").value;
+    const champ = carte.querySelector("textarea");
+    const texte = champ.value;
+    ajusterHauteur(champ);
     const phrases = (texte.match(/[^.!?…]+(?:[.!?…]+|$)/g) || []).filter((phrase) => phrase.trim()).length;
     const mots = texte.trim() ? texte.trim().split(/\s+/).length : 0;
     const sortie = carte.querySelector("[data-compteurs]");
@@ -19,7 +26,7 @@ if (formulaireTextes) {
     cartes.querySelectorAll("[data-carte-discours]").forEach((carte, index) => {
       carte.querySelector("[data-titre-carte]").textContent = `Discours ${index + 1}`;
       const nom = carte.querySelector("input[name='nom']");
-      if (!nom.dataset.modifie) nom.value = `discours-${index + 1}`;
+      if (!nom.dataset.modifie)       nom.value = `discours-${index + 1}`;
       carte.querySelector("textarea").setAttribute("aria-label", `Texte du discours ${index + 1}`);
       compter(carte);
     });
@@ -41,6 +48,9 @@ if (formulaireTextes) {
   cartes.addEventListener("input", (event) => {
     if (event.target.matches("textarea")) compter(event.target.closest("[data-carte-discours]"));
     if (event.target.matches("input[name='nom']")) event.target.dataset.modifie = "true";
+  });
+  window.addEventListener("resize", () => {
+    cartes.querySelectorAll("textarea[data-hauteur-auto]").forEach(ajusterHauteur);
   });
   cartes.addEventListener("click", (event) => {
     const retirer = event.target.closest("[data-retirer-discours]");
@@ -79,7 +89,10 @@ document.addEventListener("click", (e) => {
   const vider = e.target.closest("[data-vide-textes]");
   if (!vider) return;
   const formulaire = vider.closest("form");
-  formulaire.querySelectorAll("textarea").forEach((champ) => { champ.value = ""; });
+  formulaire.querySelectorAll("textarea").forEach((champ) => {
+    champ.value = "";
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   formulaire.querySelectorAll("input[type='file']").forEach((champ) => { champ.value = ""; });
 });
 // Un clic sur le fond assombri ferme le panneau.

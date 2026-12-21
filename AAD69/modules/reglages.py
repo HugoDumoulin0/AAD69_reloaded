@@ -43,6 +43,14 @@ CATALOGUE = {r.nom: r for r in [
             "Remarque 1, p. 97 : une même opposition n'est pas comptée deux fois."),
     Reglage("exclure_phi_alpha", "Exclure φα (relation d'ordre)", "D8, R2",
             "φα marque un ordre, pas une dépendance : il ne forme ni zone ni dépendance."),
+    Reglage("zones_directes", "Zones : sans la contrainte « deux à deux » (même opérateur)", "D9, remarque Hugo 17/12",
+            "Désactive l'exigence de deux relations de même opérateur (livre p. 98 ; manuel 1972, p. 44, § 3.22). "
+            "Les zones inter-opérateurs sont exploratoires : elles apparaissent à l'étape 4, mais ne forment pas "
+            "les chaînes, domaines ni le coefficient."),
+    Reglage("zones_intra", "Zones 1969 : inclure les paires d'un même texte", "D15, D14",
+            "Désactivé par défaut : en 1969, seules les occurrences distinctes d'un même corpus sont comparées "
+            "(annexe III, p. 122). Activé, ce réglage inclut aussi les paires d'énoncés d'une même occurrence. "
+            "Sans effet en 1972."),
     Reglage("critere_homogeneite", "Homogénéité des chaînes (1969)", "C3",
             "« alg5 » : Alg. 4-5 du chapitre II ; « sequence_commune » : critère manuel de l'annexe III."),
     Reglage("resoudre_anaphores", "Rétablir les anaphores", "AN1",
@@ -78,6 +86,8 @@ class Reglages:
     intermediaires: bool = False
     annulation: bool = True
     exclure_phi_alpha: bool = True
+    zones_directes: bool = False
+    zones_intra: bool = False
     critere_homogeneite: str = "alg5"
     hyperdomaines_1972: bool = True
     resoudre_anaphores: bool = True

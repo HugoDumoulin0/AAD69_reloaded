@@ -1,18 +1,83 @@
 {% extends "base.html" %}
-{% from "macros.html" import versions, tableau, chiffres %}
+{% from "macros.html" import versions, chiffres %}
 {% block titre %}Comparaison{% endblock %}
 {% block contenu %}
 <header class="entete">
   <h1>Comparaison</h1>
-  <p>On compare deux relations de même opérateur venant de discours différents, Ei ψ Ek et Ej ψ Em.
-    P1 est la proximité des énoncés de gauche, P2 celle des énoncés de droite. La proximité additionne les poids
-    des cases identiques (p. 92). Quand P1 + P2 dépasse la borne, les deux relations forment une zone de similitude,
-    que le manuel de 1972 appelle un quadruplet.</p>
+  <p>On compare deux relations de même opérateur, Ei ψ Ek et Ej ψ Em, les énoncés comparés deux à deux
+    (Ei~Ej, Ek~Em) étant des occurrences différentes : du même discours en version 1969 (p. 98), de discours
+    différents en version 1972 (p. 44). La proximité additionne les poids des cases identiques (p. 92). Quand le score
+    dépasse la borne selon la règle choisie, les deux relations forment une zone de similitude, appelée « quadruplet »
+    dans le manuel. Par défaut, les relations doivent avoir le même opérateur ; l’option exploratoire permet d’inclure
+    des paires inter-opérateurs. En 1969, les relations d’une même occurrence sont exclues par défaut.</p>
 </header>
 
+<form method="post" action="{{ url_for('reglages') }}" class="cases-comparaison cases-comparaison-globale">
+  <input type="hidden" name="partiel" value="1">
+  <input type="hidden" name="cases_form" value="zones_directes">
+  <input type="hidden" name="retour" value="{{ url_for('comparaison') }}">
+  <label><input type="checkbox" name="zones_directes" value="oui"{% if r.zones_directes %} checked{% endif %}>
+    Autoriser les zones entre opérateurs différents, à titre exploratoire</label>
+  <button type="submit" class="secondaire">Appliquer</button>
+</form>
+
 {% call(v, res) versions(resultats) %}
+  {% if v == '1969' %}
+    <form method="post" action="{{ url_for('reglages') }}" class="cases-comparaison">
+      <input type="hidden" name="partiel" value="1">
+      <input type="hidden" name="cases_form" value="zones_intra">
+      <input type="hidden" name="retour" value="{{ url_for('comparaison') }}">
+      <label><input type="checkbox" name="zones_intra" value="oui"{% if res.reglages.zones_intra %} checked{% endif %}>
+        Zones 1969 : inclure aussi les paires d'un même texte (intra-occurrence)</label>
+      <button type="submit" class="secondaire">Appliquer</button>
+    </form>
+  {% endif %}
   {{ chiffres([(res.zones|length, 'zones' if v == '1969' else 'quadruplets'), (res.reglages.borne|nombre, 'borne'), (res.reglages.regle, 'règle')]) }}
-  {{ tableau(tables.table_zones(res), listing=['gauches (Ei/Ej)', 'droites (Ek/Em)'], vide="Aucune zone avec ces réglages.") }}
+  {% if res.reglages.zones_directes %}
+    <p class="note">Les zones inter-opérateurs sont exploratoires ; elles sont exclues des chaînes, domaines et
+      coefficients.</p>
+    {% if not (res.zones|selectattr('directe')|list) %}
+      <p class="note">Aucune zone inter-opérateurs ne dépasse la borne avec ces réglages.</p>
+    {% endif %}
+  {% endif %}
+  {% if v == '1969' and res.reglages.zones_intra %}
+    <p class="note">Les paires d'énoncés d'une même occurrence sont incluses à titre exploratoire.</p>
+  {% endif %}
+  {% set groupes_zones = tables.groupes_zones_affichage(res) %}
+  {% for groupe in groupes_zones %}
+    <details class="zones-discours" open>
+      <summary>
+        <span>{{ groupe.titre }}</span>
+        <span class="zones-discours-compte">{{ groupe.zones|length }} {{ 'zone' if groupe.zones|length == 1 else 'zones' }}</span>
+      </summary>
+      <div class="defile">
+        <table class="donnees zones-compactes">
+          <thead><tr>
+            <th scope="col">Relations gauches (Ei / Ej)</th>
+            <th scope="col">Opérateur(s)</th>
+            <th scope="col">Relations droites (Ek / Em)</th>
+            <th scope="col">P1</th><th scope="col">P2</th><th scope="col">Score</th>
+          </tr></thead>
+          <tbody>
+            {% for zone in groupe.zones %}
+              <tr>
+                <td class="listing">{{ zone.gauches }}</td>
+                <td>{{ zone.operateurs }}
+                  {% for marqueur in zone.marqueurs %}<span class="zone-marqueur">{{ marqueur }}</span>{% endfor %}
+                </td>
+                <td class="listing">{{ zone.droites }}</td>
+                <td class="num">{{ zone.P1|nombre }}</td>
+                <td class="num">{{ zone.P2|nombre }}</td>
+                <td class="num">{{ zone.score|nombre }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  {% else %}
+    <p class="vide">Aucune zone avec ces réglages.</p>
+  {% endfor %}
 
   {% set d = details.get(v) %}
   {% if d %}

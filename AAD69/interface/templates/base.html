@@ -138,7 +138,7 @@
         </label>
       </details>
 
-      {% for nom in ['intermediaires', 'annulation', 'exclure_phi_alpha'] %}
+      {% for nom in ['intermediaires', 'annulation', 'exclure_phi_alpha', 'zones_directes', 'zones_intra'] %}
         <label class="case"><input type="checkbox" name="{{ nom }}"{% if r[nom] %} checked{% endif %}> {{ catalogue[nom].libelle }}</label>
         <p class="aide">{{ catalogue[nom].explication }} <em>{{ catalogue[nom].decisions }}</em></p>
       {% endfor %}

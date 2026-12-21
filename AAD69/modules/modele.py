@@ -62,8 +62,9 @@ class Enonce:
     """Un énoncé élémentaire E = < F, D1, N1, V, ADV, PP, D2, N2/3 >.
 
     `indice` est le numéro de l'énoncé dans la séquence (comme dans l'annexe I).
-    `discours` identifie le discours d'origine : la comparaison (étape 4) ne
-    compare que des énoncés de discours différents.
+    `discours` identifie la partition du corpus. `occurrence` identifie le texte
+    concret dans cette partition : en 1969, les relations d'occurrences distinctes
+    d'une même partition sont comparées ; en 1972, les partitions sont comparées.
     `source` indique d'où vient l'énoncé (par exemple « alice-3:12 » = phrase
     alice-3, mot 12) : utile pour vérifier une extraction à la main.
     Les cases non remplies valent VIDE.
@@ -80,6 +81,7 @@ class Enonce:
     N2_3: str = VIDE
     discours: str = ""
     source: str = ""
+    occurrence: str = ""
 
     def __post_init__(self) -> None:
         for nom in CASES:
@@ -166,15 +168,15 @@ class Graphe:
         - relation exactement dupliquée (même gauche, opérateur, droit) ;
         - cycle (E1 ψ E2 et E2 ψ E1, ou plus long) : les piles du livre n'en produisent pas ;
         - énoncé isolé, dans aucune relation ;
-        - postulat 8 (p. 66) : tout énoncé autre que le premier du discours doit apparaître à
+        - postulat 8 (p. 66) : tout énoncé autre que le premier de l'occurrence doit apparaître à
           droite d'au moins une relation avant de paraître à gauche. Le premier énoncé en est
           dispensé parce qu'il dépend de Eφ, virtuel (E1-5). Comme ℬ est un ensemble, on vérifie
           qu'il apparaît à droite d'au moins une relation, pas l'ordre d'écriture ;
-        - plus d'une source dans un discours : structure S4, à réduire en S3 (p. 66), sinon « le
-          premier énoncé du discours », celui qui dépend de Eφ, n'est pas bien défini.
+        - plus d'une source dans une occurrence : structure S4, à réduire en S3 (p. 66), sinon « le
+          premier énoncé de l'occurrence », celui qui dépend de Eφ, n'est pas bien défini.
 
-        Les discours sont lus sur les énoncés (`Enonce.discours`) ; le premier énoncé d'un
-        discours est celui de plus petit indice.
+        Les occurrences sont lues sur les énoncés (`Enonce.occurrence`) ; le premier énoncé d'une
+        occurrence est celui de plus petit indice.
         """
         messages: list[str] = []
         vus: set[tuple] = set()
@@ -194,12 +196,13 @@ class Graphe:
         for i in sorted(isoles):
             messages.append(f"Énoncé {i} isolé : il n'est dans aucune relation.")
 
-        par_discours: dict[str, list[int]] = {}
+        par_occurrence: dict[tuple[str, str], list[int]] = {}
         for i, e in self.enonces.items():
-            par_discours.setdefault(e.discours, []).append(i)
-        for discours, indices in sorted(par_discours.items()):
+            cle = (e.discours, e.occurrence or e.discours)
+            par_occurrence.setdefault(cle, []).append(i)
+        for (discours, occurrence), indices in sorted(par_occurrence.items()):
             premier = min(indices)
-            nom = f"discours « {discours} »" if discours else "discours"
+            nom = f"occurrence « {occurrence} » du discours « {discours} »" if discours else "occurrence"
             for i in sorted(indices):
                 if i != premier and i in gauches and i not in droits:
                     messages.append(f"Postulat 8 ({nom}) : l'énoncé {i} paraît à gauche sans avoir paru à "

@@ -9,9 +9,12 @@ from __future__ import annotations
 
 from collections import Counter
 
+from markupsafe import Markup, escape
+
 from aad69.arcs_svg import arbre_arcs as arbre_arcs
 from aad69.modele import CASES, OPERATEURS_1969, VIDE, Enonce
 from aad69.pipeline import Resultats
+from aad69 import tableau_domaines
 
 # Annexe 2 du manuel (p. 54) : libellés des codes de connecteurs les plus fréquents.
 LIBELLES_1972 = {
@@ -60,8 +63,9 @@ def _par_indice(res: Resultats) -> dict[int, Enonce]:
 
 
 def table_enonces(res: Resultats) -> list[dict]:
-    """Prépare une ligne de tableau par énoncé, avec ses cases et son discours."""
-    return [{"n°": e.indice, "discours": e.discours, **dict(zip(CASES, e.cases())), "source": e.source}
+    """Prépare une ligne par énoncé, avec sa partition, son occurrence et ses cases."""
+    return [{"n°": e.indice, "discours": e.discours, "occurrence": e.occurrence or e.discours,
+             **dict(zip(CASES, e.cases())), "source": e.source}
             for e in res.corpus.enonces]
 
 
@@ -72,10 +76,12 @@ def table_anaphores(res: Resultats) -> list[dict]:
     la règle appliquée, le statut et les candidats. Le résultat est vide si
     les anaphores n'ont pas été résolues ou si le corpus vient de tables.
     """
+    partitions = {e.occurrence or e.discours: e.discours for e in res.corpus.enonces}
     lignes = []
-    for discours, table in res.corpus.anaphores.items():
+    for occurrence, table in res.corpus.anaphores.items():
         for (phrase, mot), r in table.items():
-            lignes.append({"discours": discours, "phrase": phrase, "mot": mot, "pronom": r.forme,
+            lignes.append({"discours": partitions.get(occurrence, occurrence), "occurrence": occurrence,
+                           "phrase": phrase, "mot": mot, "pronom": r.forme,
                            "antécédent": r.lemme if r.resolue else "",
                            "phrase de l'antécédent": r.antecedent[0] if r.antecedent else "",
                            "règle": r.regle, "statut": r.statut, "candidats": " | ".join(r.candidats)})
@@ -100,6 +106,7 @@ def table_relations(res: Resultats) -> list[dict]:
             "opérateur": operateur(r.operateur, v),
             "droit": r.droit,
             "discours": p[r.gauche].discours,
+            "occurrence": p[r.gauche].occurrence or p[r.gauche].discours,
             "énoncé gauche": resume(p[r.gauche]),
             "énoncé droit": resume(destination),
             "saturation": "oui" if r.saturation else "",
@@ -110,11 +117,51 @@ def table_relations(res: Resultats) -> list[dict]:
 
 
 def table_zones(res: Resultats) -> list[dict]:
-    """Prépare une ligne par zone, avec les couples comparés et leurs scores."""
+    """Prépare une ligne par zone, avec opérateurs, couples comparés et scores."""
     v = res.reglages.version
-    return [{"gauches (Ei/Ej)": f"{z.gauche[0]}/{z.gauche[1]}", "opérateur": operateur(z.operateur, v),
+    p = _par_indice(res)
+    return [{"gauches (Ei/Ej)": f"{z.gauche[0]}/{z.gauche[1]}",
+             "occurrences (Ei/Ej)": " / ".join(
+                 p[i].occurrence or p[i].discours for i in z.gauche
+             ),
+             "opérateurs": " / ".join(dict.fromkeys(
+                 operateur(op, v) for op in z.operateur.split("/")
+             )),
+             "type": "inter-opérateurs (exploratoire)" if z.directe else "même opérateur",
              "droites (Ek/Em)": f"{z.droite[0]}/{z.droite[1]}", "P1": z.P1, "P2": z.P2, "score": z.score}
             for z in res.zones]
+
+
+def groupes_zones_affichage(res: Resultats) -> list[dict]:
+    """Regroupe les zones par paire de discours pour l'affichage compact."""
+    par_indice = _par_indice(res)
+    groupes = {}
+    for zone in res.zones:
+        e1, e2 = (par_indice[i] for i in zone.gauche)
+        discours1 = e1.occurrence or e1.discours or f"énoncé {e1.indice}"
+        discours2 = e2.occurrence or e2.discours or f"énoncé {e2.indice}"
+        paire = (discours1, discours2)
+        titre = discours1 if discours1 == discours2 else f"{discours1} ↔ {discours2}"
+        groupe = groupes.setdefault(paire, {"titre": titre, "zones": []})
+
+        marqueurs = []
+        if zone.directe:
+            marqueurs.append("Inter-opérateurs")
+        if e1.occurrence and e1.occurrence == e2.occurrence:
+            marqueurs.append("Intra-occurrence")
+        operateurs = " / ".join(
+            dict.fromkeys(operateur(code, res.reglages.version) for code in zone.operateur.split("/"))
+        )
+        groupe["zones"].append({
+            "gauches": f"{zone.gauche[0]}/{zone.gauche[1]}",
+            "operateurs": operateurs,
+            "droites": f"{zone.droite[0]}/{zone.droite[1]}",
+            "P1": zone.P1,
+            "P2": zone.P2,
+            "score": zone.score,
+            "marqueurs": marqueurs,
+        })
+    return list(groupes.values())
 
 
 def table_chaines(res: Resultats) -> list[dict]:
@@ -141,13 +188,15 @@ def table_domaines(res: Resultats) -> list[dict]:
             for k, position in enumerate(d.positions, 1):
                 for i in sorted(position):
                     lignes.append({"domaine": nom, "groupe": groupe, "position": k, "énoncé": i,
-                                   "discours": p[i].discours, **dict(zip(CASES, p[i].cases()))})
+                                   "discours": p[i].discours, "occurrence": p[i].occurrence or p[i].discours,
+                                   **dict(zip(CASES, p[i].cases()))})
         else:
             for r in d.relations:
                 lignes.append({"domaine": nom, "connecteur": operateur(d.connecteur, v),
                                "gauche": r.gauche, "énoncé gauche": resume(p[r.gauche]),
                                "droit": r.droit, "énoncé droit": resume(p[r.droit]),
-                               "discours": p[r.gauche].discours})
+                               "discours": p[r.gauche].discours,
+                               "occurrence": p[r.gauche].occurrence or p[r.gauche].discours})
     return lignes
 
 
@@ -309,3 +358,45 @@ def table_regroupements(res: Resultats) -> list[dict]:
                     }
                 )
     return lignes
+
+
+# --- Domaines comme dans les livres (aad69/tableau_domaines.py) ----------------------------------
+
+def chaines_annexe_III(d) -> Markup:
+    """Les chaînes en paires verticales, dix par colonne (annexe III, p. 124)."""
+    colonnes = []
+    for colonne in tableau_domaines.colonnes_p124(d.chaines):
+        lignes = []
+        for couples in colonne:
+            paires = "".join(f'<span class="paire"><span>{g}</span><span>{dr}</span></span>' for g, dr in couples)
+            lignes.append(f'<div class="chaine-p124">{paires}</div>')
+        colonnes.append(f'<div class="colonne-p124">{"".join(lignes)}</div>')
+    return Markup(f'<div class="chaines-p124">{"".join(colonnes)}</div>')
+
+
+def enonces_annexe_III(res: Resultats, d) -> Markup:
+    """Les énoncés complets de chaque position (annexe III, p. 125)."""
+    groupes = []
+    for k, lignes in enumerate(tableau_domaines.positions_p125(d.positions, _par_indice(res)), 1):
+        corps = "".join(f'<tr><th scope="row">({l[0]})</th>' + "".join(f"<td>{escape(c)}</td>" for c in l[1:]) + "</tr>"
+                        for l in lignes)
+        groupes.append(f'<table class="position-p125" aria-label="Position {k}"><tbody>{corps}</tbody></table>')
+    return Markup("".join(groupes))
+
+
+def synthese_annexe_III(res: Resultats, d) -> Markup:
+    """1969 : une parenthèse par position, variantes empilées entre barres (annexe III, p. 125)."""
+    blocs = tableau_domaines.synthese_1969(d.positions, _par_indice(res))
+    return Markup(" ".join(f'<span class="parenthese">{tableau_domaines.en_html(b)}</span>' for b in blocs))
+
+
+def tableau_p52(res: Resultats, d, version: str) -> Markup:
+    """Le domaine mis en forme comme le tableau interprété du manuel (p. 52) : une phrase par
+    relation (1972) ou par séquence de chaîne (1969), puis superposition."""
+    enonces = _par_indice(res)
+    if version == "1972":
+        morceaux = tableau_domaines.tableau_1972(d.relations, enonces, operateur(d.connecteur, version))
+    else:
+        libelles = [operateur(op, version) for op in d.groupe]
+        morceaux = tableau_domaines.tableau_chaines_1969(d.chaines, enonces, libelles)
+    return Markup(tableau_domaines.en_html(morceaux))

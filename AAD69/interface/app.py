@@ -52,7 +52,8 @@ ETAPES = [
     ("entre-domaines", "Entre domaines"), ("hyperdomaines", "Hyperdomaines"),
     ("journal", "Journal"),
 ]
-CASES_CHECKBOX = ("intermediaires", "annulation", "exclure_phi_alpha", "hyperdomaines_1972", "resoudre_anaphores")
+CASES_CHECKBOX = ("intermediaires", "annulation", "exclure_phi_alpha", "zones_directes", "zones_intra",
+                  "hyperdomaines_1972", "resoudre_anaphores")
 
 
 def _nom_propre(nom: str) -> str:
@@ -115,7 +116,7 @@ def _resume_corpus(e: Etat) -> dict[str, int | str]:
     """Prépare les informations de résumé du corpus pour les gabarits HTML."""
     discours = e.discours()
     return {
-        "discours": len(discours),
+        "occurrences": len(e.occurrences()),
         "phrases_ou_enonces": sum(n for _, n, _ in discours),
         "source": e.source or "Aucun corpus",
         "conllu": bool(e.conllu),
@@ -188,10 +189,10 @@ def _raison_anaphore(statut: str, regle: str) -> str:
 def _anaphores_pour_affichage(e: Etat, res: Resultats) -> list[dict]:
     """Ajoute au tableau les phrases, le texte source et les choix d'antécédent."""
     lignes = tables.table_anaphores(res)
-    phrases_par_discours = e.phrases or {}
+    phrases_par_occurrence = e.phrases or {}
     for ligne in lignes:
-        discours, sent_id, mot_id = ligne["discours"], ligne["phrase"], ligne["mot"]
-        phrases = phrases_par_discours.get(discours, [])
+        occurrence, sent_id, mot_id = ligne["occurrence"], ligne["phrase"], ligne["mot"]
+        phrases = phrases_par_occurrence.get(occurrence, [])
         index_phrase = next((i for i, phrase in enumerate(phrases) if phrase.sent_id == sent_id), None)
         if index_phrase is None:
             ligne.update(
@@ -205,7 +206,7 @@ def _anaphores_pour_affichage(e: Etat, res: Resultats) -> list[dict]:
             continue
 
         phrase_courante = phrases[index_phrase]
-        resolution = res.corpus.anaphores.get(discours, {}).get((sent_id, mot_id))
+        resolution = res.corpus.anaphores.get(occurrence, {}).get((sent_id, mot_id))
         options = (
             _options_antecedents(phrases, sent_id, mot_id)
             if resolution and not resolution.resolue else []
@@ -243,7 +244,8 @@ def _anaphores_pour_affichage(e: Etat, res: Resultats) -> list[dict]:
         ligne["enonces_extraits"] = [
             {"indice": enonce.indice, "resume": tables.resume(enonce)}
             for enonce in res.corpus.enonces
-            if enonce.discours == discours and enonce.source.startswith(f"{sent_id}:")
+            if (enonce.occurrence or enonce.discours) == occurrence
+            and enonce.source.startswith(f"{sent_id}:")
         ]
         ligne["options_antecedents"] = options
         ligne["texte_phrase"] = phrase_courante.texte
@@ -322,7 +324,7 @@ def creer_app(mode_developpement: bool = False) -> Flask:
         """Vide les données de la session et revient à l'écran de chargement."""
         e = etat()
         e.invalider_calcul()
-        e.phrases, e.tables, e.conllu, e.textes_bruts, e.source = None, None, {}, {}, ""
+        e.phrases, e.tables, e.partitions, e.conllu, e.textes_bruts, e.source = None, None, {}, {}, {}, ""
         e.noms_hyper, e.corrections, e.lectures = {}, {}, {}
         e.dire("info", "Corpus réinitialisé. Vous pouvez en charger un nouveau.")
         return redirect(url_for("corpus"))
@@ -382,12 +384,12 @@ def creer_app(mode_developpement: bool = False) -> Flask:
         for f in fichiers:
             nom = _nom_propre(Path(f.filename).stem)
             if nom in discours:
-                etat().dire("erreur", f"Deux fichiers donnent le même nom de discours : {nom}.")
+                etat().dire("erreur", f"Deux fichiers donnent le même nom d'occurrence : {nom}.")
                 return redirect(url_for("corpus", mode="conllu"))
             textes[nom] = f.read().decode("utf-8")
             discours[nom] = lire_conllu_texte(textes[nom])
         etat().charger_phrases(discours, f"{len(discours)} fichiers CoNLL-U", textes)
-        etat().dire("ok", f"{len(discours)} discours chargés.")
+        etat().dire("ok", f"{len(discours)} occurrences chargées.")
         return redirect(url_for("corpus"))
 
     @app.post("/corpus/tables")
@@ -433,7 +435,7 @@ def creer_app(mode_developpement: bool = False) -> Flask:
             if not texte.strip():
                 continue
             if nom in remplis:
-                etat().dire("erreur", f"Deux discours portent le même nom : {nom}. Renommez l'un des fichiers.")
+                etat().dire("erreur", f"Deux occurrences portent le même nom : {nom}. Renommez l'un des fichiers.")
                 return redirect(url_for("corpus", mode="textes",
                                         **({"modifier": "1"} if etat().a_un_corpus else {})))
             remplis[nom] = texte
@@ -445,7 +447,7 @@ def creer_app(mode_developpement: bool = False) -> Flask:
                 continue
             nom = _nom_propre(nom) or "discours"
             if nom in remplis:
-                etat().dire("erreur", f"Deux discours portent le même nom : {nom}. Utilisez des titres différents.")
+                etat().dire("erreur", f"Deux occurrences portent le même nom : {nom}. Utilisez des titres différents.")
                 return redirect(url_for("corpus", mode="textes",
                                         **({"modifier": "1"} if etat().a_un_corpus else {})))
             remplis[nom] = texte
@@ -630,7 +632,7 @@ def creer_app(mode_developpement: bool = False) -> Flask:
     def anaphore_corriger():
         """Enregistre le ou les antécédents choisis pour une anaphore ambiguë."""
         e = etat()
-        discours = request.form.get("discours", "")
+        occurrence = request.form.get("occurrence") or request.form.get("discours", "")
         sent_id = request.form.get("phrase", "")
         try:
             mot_id = int(request.form.get("mot", ""))
@@ -640,32 +642,36 @@ def creer_app(mode_developpement: bool = False) -> Flask:
 
         resultats = e.calculer()
         res = next(iter(resultats.values()), None)
-        resolution = res.corpus.anaphores.get(discours, {}).get((sent_id, mot_id)) if res else None
-        phrases = (e.phrases or {}).get(discours, [])
+        partition = next(
+            (enonce.discours for enonce in res.corpus.enonces
+             if (enonce.occurrence or enonce.discours) == occurrence), ""
+        ) if res else ""
+        resolution = res.corpus.anaphores.get(occurrence, {}).get((sent_id, mot_id)) if res else None
+        phrases = (e.phrases or {}).get(occurrence, [])
         options = _options_antecedents(phrases, sent_id, mot_id) if resolution else []
         autorises = {option["cle"] for option in options}
         selection = request.form.getlist("antecedents")
         if not resolution or resolution.resolue:
             e.dire("erreur", "Correction refusée : cette anaphore est déjà résolue ou n'existe plus.")
-            return redirect(url_for("enonces", discours=discours))
+            return redirect(url_for("enonces", discours=partition))
         if not selection or any(cle not in autorises for cle in selection):
             e.dire("erreur", "Correction refusée : sélectionnez un ou plusieurs antécédents proposés.")
-            return redirect(url_for("enonces", discours=discours))
+            return redirect(url_for("enonces", discours=partition))
 
         try:
             from aad69.linguiste import Lecture
-            e.lectures.setdefault(discours, Lecture(discours))
+            e.lectures.setdefault(occurrence, Lecture(occurrence))
             antecedents = []
             for cle in selection:
                 phrase_antecedent, mot_antecedent = cle.rsplit("|", 1)
                 antecedents.append((phrase_antecedent, int(mot_antecedent)))
-            e.ajouter_decision(discours, sent_id, mot_id, antecedents)
+            e.ajouter_decision(occurrence, sent_id, mot_id, antecedents)
         except ValueError as erreur:
             e.dire("erreur", f"Correction refusée : {erreur}")
-            return redirect(url_for("enonces", discours=discours))
+            return redirect(url_for("enonces", discours=partition))
 
         e.dire("ok", "Antécédent enregistré. Les énoncés et les étapes suivantes ont été recalculés.")
-        return redirect(url_for("enonces", discours=discours) + "#anaphores")
+        return redirect(url_for("enonces", discours=partition) + "#anaphores")
 
     @app.get("/enonces/<version>/<int:indice>")
     @exige_corpus
@@ -679,7 +685,8 @@ def creer_app(mode_developpement: bool = False) -> Flask:
         phrase = ""  # la phrase d'où vient l'énoncé (source = « id-de-phrase:id-du-mot »)
         if etat().phrases and e.source:
             sid = e.source.rsplit(":", 1)[0]
-            phrase = next((p.texte for p in etat().phrases.get(e.discours, []) if p.sent_id == sid), "")
+            occurrence = e.occurrence or e.discours
+            phrase = next((p.texte for p in etat().phrases.get(occurrence, []) if p.sent_id == sid), "")
         return page("corriger.html", "enonces", version=version, original=e, correction=correction, phrase=phrase)
 
     @app.post("/enonces/<version>/<int:indice>")
@@ -699,7 +706,14 @@ def creer_app(mode_developpement: bool = False) -> Flask:
     def relations():
         """Affiche les relations du discours choisi sous forme de graphe."""
         e = etat()
-        noms = [d for d, _, _ in e.discours()]
+        resultats = e.calculer()
+        noms = []
+        for res in resultats.values():
+            for nom in res.corpus.discours:
+                if nom not in noms:
+                    noms.append(nom)
+        if not noms:
+            noms = [d for d, _, _ in e.discours()]
         choisi = request.args.get("discours") or (noms[0] if noms else "")
         vue = request.args.get("vue", "boites")
         if vue not in ("boites", "numeros"):
@@ -717,9 +731,11 @@ def creer_app(mode_developpement: bool = False) -> Flask:
                 {"code": code, "libelle": tables.operateur(code, version)}
                 for code in sorted(codes, key=lambda code: tables.operateur(code, version).casefold())
             ]
-            phrases = {phrase.sent_id: phrase.texte for phrase in (e.phrases or {}).get(choisi, [])}
             phrases_par_enonce[version] = {}
             for enonce in enonces:
+                occurrence = enonce.occurrence or enonce.discours
+                phrases = {phrase.sent_id: phrase.texte
+                           for phrase in (e.phrases or {}).get(occurrence, [])}
                 phrase_id = next(
                     (sent_id for sent_id in phrases if enonce.source.startswith(f"{sent_id}:")),
                     None,
@@ -843,9 +859,18 @@ def creer_app(mode_developpement: bool = False) -> Flask:
     @app.post("/reglages")
     def reglages():
         """Enregistre les réglages du formulaire après validation."""
-        valeurs = {k: v for k, v in request.form.items() if k != "retour"}
-        for k in CASES_CHECKBOX:
-            valeurs[k] = "oui" if k in request.form else "non"
+        if request.form.get("partiel") == "1":
+            champs = request.form.get("cases_form", "").split(",")
+            champs_autorises = {"zones_directes", "zones_intra"}
+            if not champs or any(champ not in champs_autorises for champ in champs) or len(set(champs)) != len(champs):
+                abort(400, "Formulaire partiel de réglages non reconnu.")
+            valeurs = dict(etat().reglages)
+            for champ in champs:
+                valeurs[champ] = "oui" if champ in request.form else "non"
+        else:
+            valeurs = {k: v for k, v in request.form.items() if k != "retour"}
+            for k in CASES_CHECKBOX:
+                valeurs[k] = "oui" if k in request.form else "non"
         try:
             etat().reglages = valeurs
             etat().reglages_pour("1969")  # vérifie les valeurs
