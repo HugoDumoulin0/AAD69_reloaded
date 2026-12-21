@@ -32,12 +32,13 @@
         <p class="compte">{{ lignes|length }} énoncés{% if nb.total %}, dont {{ nb.total }} corrigé{{ 's' if nb.total > 1 }} à la main{% endif %}</p>
         <div class="defile">
         <table class="donnees enonces">
-          <thead><tr><th scope="col">n°</th>{% for c in cases %}<th scope="col">{{ c.replace('N2_3', 'N2/3') }}</th>{% endfor %}</tr></thead>
+          <thead><tr><th scope="col">n°</th><th scope="col">occurrence</th>{% for c in cases %}<th scope="col">{{ c.replace('N2_3', 'N2/3') }}</th>{% endfor %}</tr></thead>
           <tbody>
           {% for e in lignes %}
           {% set corr = etat.corrections.get(v, {}).get(e.indice, {}) %}
           <tr id="e{{ v }}-{{ e.indice }}" title="{{ e.source }}">
             <td class="num"><a href="{{ url_for('enonce_corriger', version=v, indice=e.indice) }}" title="Corriger l'énoncé {{ e.indice }}">{{ e.indice }}</a></td>
+            <td>{{ e.occurrence or e.discours }}</td>
             {% for valeur in e.cases() %}{% set c = cases[loop.index0] %}<td class="listing{{ ' vide' if valeur == 'Ø' }}{{ ' corrige' if c in corr }}"{% if c in corr %} title="corrigé à la main"{% endif %}>{{ valeur }}</td>{% endfor %}
           </tr>
           {% endfor %}
@@ -63,13 +64,14 @@
     {% if anaphores %}
     <div class="defile">
     <table class="donnees anaphores">
-      <thead><tr><th scope="col">phrase</th><th scope="col">pronom</th><th scope="col">antécédent rétabli</th>
+      <thead><tr><th scope="col">occurrence</th><th scope="col">phrase</th><th scope="col">pronom</th><th scope="col">antécédent rétabli</th>
         <th scope="col">règle</th><th scope="col">statut</th></tr></thead>
       <tbody>
       {% for a in anaphores %}
         {% set detail_id = 'detail-anaphore-' ~ loop.index %}
         <tr class="{{ 'a-verifier' if a['statut'] != 'résolue' }} ligne-anaphore"
             data-anaphore-ligne data-detail-id="{{ detail_id }}" tabindex="0">
+          <td>{{ a['occurrence'] }}</td>
           <td class="listing"><button type="button" class="ouvrir-anaphore discret" data-ouvre-contexte
             aria-expanded="false" aria-controls="{{ detail_id }}"
             aria-label="Afficher le contexte et corriger l’anaphore de la phrase {{ a['phrase'] }}">{{ a['phrase'] }}</button></td>
@@ -79,7 +81,7 @@
           <td>{{ a['statut'] }}</td>
         </tr>
         <tr id="{{ detail_id }}" class="detail-anaphore" data-detail-anaphore hidden>
-          <td colspan="5">
+          <td colspan="6">
             <section class="contexte-anaphore">
               <h3>Contexte de « {{ a['pronom'] }} »</h3>
               <p><strong>Phrase :</strong> {% for segment in a['segments_phrase'] %}{% if segment.classe %}<mark class="{{ segment.classe }}">{{ segment.texte }}</mark>{% else %}{{ segment.texte }}{% endif %}{% endfor %}</p>
@@ -109,7 +111,7 @@
               {% if a['statut'] != 'résolue' %}
                 {% if a['options_antecedents'] %}
                   <form method="post" action="{{ url_for('anaphore_corriger') }}" class="correction-anaphore">
-                    <input type="hidden" name="discours" value="{{ a['discours'] }}">
+                    <input type="hidden" name="occurrence" value="{{ a['occurrence'] }}">
                     <input type="hidden" name="phrase" value="{{ a['phrase'] }}">
                     <input type="hidden" name="mot" value="{{ a['mot'] }}">
                     <fieldset>

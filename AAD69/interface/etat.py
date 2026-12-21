@@ -30,14 +30,14 @@ REF = RACINE / "tests" / "reference"
 
 EXEMPLES = {
     "annexe3": ("Annexe III, Jeanne d'Arc",
-                "Les 18 énoncés du domaine (φ2, δ2) du livre, répartis en 6 récits, donnés en tables. "
-                "Résultat attendu : 30 zones, 15 chaînes, 1 domaine de 18 énoncés en 1969 ; 2 domaines en 1972."),
+                "Les 18 énoncés du domaine (φ2, δ2), en 6 occurrences du même discours, donnés en tables. "
+                "Résultat attendu en 1969 : 30 zones, 15 chaînes et 1 domaine de 18 énoncés."),
     "phrases": ("Phrases de test",
-                "Deux petits discours en CoNLL-U, écrits pour les tests des étapes 2 et 3. "
+                "Deux occurrences en CoNLL-U, chacune dans sa propre partition, écrites pour les tests des étapes 2 et 3. "
                 "Montre la chaîne complète depuis l'analyse syntaxique."),
     "alice": ("Alice, annexe I",
-              "Le texte d'Alice analysé par Stanza. Un seul discours : on voit les énoncés et les relations, "
-              "mais aucune comparaison n'est possible (il faut au moins deux discours, D7)."),
+              "Une occurrence du discours d'Alice, analysée par Stanza. Elle permet de voir les énoncés et les relations ; "
+              "il faut une seconde occurrence pour comparer en 1969, ou une autre partition en 1972."),
 }
 
 VERSIONS_AFFICHABLES = {"les-deux": ("1969", "1972"), "1969": ("1969",), "1972": ("1972",)}
@@ -63,6 +63,7 @@ class Etat:
     source: str = ""
     phrases: dict[str, list[Phrase]] | None = None
     tables: tuple[list[Enonce], list[RelationBinaire]] | None = None
+    partitions: dict[str, str] = field(default_factory=dict)  # occurrence -> partition de discours
     conllu: dict[str, str] = field(default_factory=dict)
     textes_bruts: dict[str, str] = field(default_factory=dict)
     version_affichee: str = "les-deux"
@@ -85,19 +86,24 @@ class Etat:
         return self.phrases is not None or self.tables is not None
 
     def charger_phrases(self, discours: dict[str, list[Phrase]], source: str, conllu: dict[str, str] | None = None,
-                        textes_bruts: dict[str, str] | None = None):
+                        textes_bruts: dict[str, str] | None = None, partitions: dict[str, str] | None = None):
         """Enregistre des phrases analysées et réinitialise les données liées à l'ancien corpus."""
         self.invalider_calcul()
         self.phrases, self.tables, self.conllu, self.source = discours, None, conllu or {}, source
+        self.partitions = {
+            occurrence: (partitions or {}).get(occurrence, "").strip()
+            for occurrence in discours
+        }
         self.textes_bruts = textes_bruts or {}
         self.noms_hyper, self.corrections, self.lectures = {}, {}, {}
         self.linguiste_tente = False
 
     def charger_tables(self, enonces: list[Enonce], relations: list[RelationBinaire], source: str):
         """Enregistre des énoncés et relations déjà construits, après validation de leurs indices."""
-        corpus_depuis_tables(enonces, relations)  # vérifie les numéros (I1) : lève ValueError sinon
+        corpus = corpus_depuis_tables(enonces, relations)
         self.invalider_calcul()
-        self.phrases, self.tables, self.conllu, self.source = None, (enonces, relations), {}, source
+        self.phrases, self.tables, self.conllu, self.source = None, (corpus.enonces, corpus.relations), {}, source
+        self.partitions = {}
         self.textes_bruts = {}
         self.noms_hyper, self.corrections, self.lectures = {}, {}, {}
         self.linguiste_tente = False
@@ -125,7 +131,28 @@ class Etat:
             for e in self.tables[0]:
                 compte[e.discours] = compte.get(e.discours, 0) + 1
             return [(d, n, "") for d, n in compte.items()]
-        return [(d, len(p), p[0].texte if p else "") for d, p in (self.phrases or {}).items()]
+        compte: dict[str, int] = {}
+        extraits: dict[str, str] = {}
+        for occurrence, phrases in (self.phrases or {}).items():
+            partition = self.partitions.get(occurrence, "").strip() or "corpus"
+            compte[partition] = compte.get(partition, 0) + len(phrases)
+            extraits.setdefault(partition, phrases[0].texte if phrases else "")
+        return [(d, n, extraits[d]) for d, n in compte.items()]
+
+    def occurrences(self) -> list[tuple[str, str, int, str]]:
+        """Renvoie les occurrences séparément, avec leur partition et leur taille."""
+        if self.tables is not None:
+            compte: dict[tuple[str, str], int] = {}
+            for e in self.tables[0]:
+                occurrence = e.occurrence or e.discours
+                cle = (e.discours, occurrence)
+                compte[cle] = compte.get(cle, 0) + 1
+            return [(partition, occurrence, n, "") for (partition, occurrence), n in compte.items()]
+        return [
+            (self.partitions.get(occurrence, "").strip() or "corpus", occurrence, len(phrases),
+             phrases[0].texte if phrases else "")
+            for occurrence, phrases in (self.phrases or {}).items()
+        ]
 
     # --- réglages et calcul ---------------------------------------------------------------------
     @property
@@ -145,6 +172,8 @@ class Etat:
             intermediaires=r.get("intermediaires", "oui" if livre.intermediaires else "non") == "oui",
             annulation=r.get("annulation", "oui" if livre.annulation else "non") == "oui",
             exclure_phi_alpha=r.get("exclure_phi_alpha", "oui" if livre.exclure_phi_alpha else "non") == "oui",
+            zones_directes=r.get("zones_directes", "oui" if livre.zones_directes else "non") == "oui",
+            zones_intra=r.get("zones_intra", "oui" if livre.zones_intra else "non") == "oui",
             critere_homogeneite=r.get("critere_homogeneite", livre.critere_homogeneite),
             hyperdomaines_1972=r.get("hyperdomaines_1972", "oui" if livre.hyperdomaines_1972 else "non") == "oui",
             resoudre_anaphores=r.get("resoudre_anaphores", "oui" if livre.resoudre_anaphores else "non") == "oui",
@@ -157,8 +186,10 @@ class Etat:
             # Les tableaux sont déjà extraits : seule leur validation est nécessaire.
             return corpus_depuis_tables(*self.tables)
         reglages = self.reglages_pour(version)
-        return corpus_depuis_discours(self.phrases, version, reglages.resoudre_anaphores, self.lectures or None,
-                                      ensembles_1969=reglages.coordination_1969 == "ensemble")
+        return corpus_depuis_discours(
+            self.phrases, version, reglages.resoudre_anaphores, self.lectures or None,
+            ensembles_1969=reglages.coordination_1969 == "ensemble", partitions=self.partitions,
+        )
 
     def calculer(self) -> dict[str, Resultats]:
         """Calcule les résultats des versions affichées et applique les corrections manuelles.

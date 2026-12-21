@@ -1,8 +1,8 @@
 """Étape 4 — Comparaison des énoncés et zones de similitude.
 
-Commun aux versions 1969 et 1972 : une « zone de similitude » (1969) est ce que le
-manuel de 1972 appelle un « quadruplet » (2 relations = 4 énoncés). Les deux versions
-ne divergent qu'à l'étape 5 (chaînes et domaines).
+Le calcul des proximités est commun aux deux versions ; la portée de la comparaison
+des relations dépend de la version (D7). Une « zone de similitude » (1969) est ce que
+le manuel de 1972 appelle un « quadruplet » (2 relations = 4 énoncés).
 
 Vocabulaire
 -----------
@@ -30,8 +30,10 @@ D5. « * » dans PP (complément direct) compte comme un terme identique, poids 
     Nécessaire pour retrouver p(32, 58) = 20.
 D6. Annulation de la différence répétée (Remarque 1, p. 97) : activée par défaut, car
     elle fait partie d'Alg. 3 et n'est pas signalée comme omise dans l'annexe III.
-D7. On ne compare que des relations venant de DISCOURS DIFFÉRENTS : c'est la comparaison
-    entre surfaces discursives qui fait apparaître les substitutions.
+D7. Livre et manuel n'ont pas la même portée pour comparer les discours :
+    le livre (p. 98) compare deux occurrences distinctes d'une même partition ;
+    le manuel (1972, § 3.22) compare les relations de chaque partition à celles des
+    autres. Le critère suit la version choisie.
 D8. φα (relation d'ordre) ne forme pas de zone (operateurs_exclus).
 Journal complet : docs/decisions.md
 """
@@ -152,13 +154,10 @@ def annuler_difference_repetee(gi: Enonce, gj: Enonce, dk: Enonce, dm: Enonce) -
 
 @dataclass(frozen=True)
 class Zone:
-    """Zone de similitude formée de deux relations ayant le même opérateur.
+    """Zone de similitude formée de deux relations.
 
-    `gauche` contient les indices des deux énoncés dominants ; `droite`,
-    ceux des deux énoncés dépendants. `operateur` est leur opérateur commun.
-    `P1` et `P2` sont les proximités corrigées des deux paires d'énoncés ;
-    `score` est leur somme ou leur moyenne selon la règle choisie. Le manuel
-    de 1972 appelle cette structure un « quadruplet ».
+    `directe` indique une comparaison exploratoire entre relations d'opérateurs
+    différents ; ces zones sont exclues des chaînes et domaines.
     """
 
     gauche: tuple[int, int]   # (Ei, Ej)
@@ -167,18 +166,20 @@ class Zone:
     P1: float
     P2: float
     score: float
+    directe: bool = False
 
 
 def zones_de_similitude(enonces: list[Enonce], relations: list[RelationBinaire], poids: Poids = POIDS_1969,
                         borne: float = 28, regle: str = "somme", intermediaires: bool = False,
-                        annulation: bool = True, operateurs_exclus: set[str] = frozenset({"phi_alpha"})
-                        ) -> list[Zone]:
+                        annulation: bool = True, operateurs_exclus: set[str] = frozenset({"phi_alpha"}),
+                        zones_directes: bool = False, meme_discours: bool = False,
+                        intra_occurrence: bool = False, *, version: str | None = None) -> list[Zone]:
     """Repère les zones de similitude parmi les relations du corpus.
 
-    Deux relations peuvent former une zone si elles ont le même opérateur,
-    si elles proviennent de discours différents et si leurs deux paires
-    d'énoncés atteignent la borne choisie. La fonction renvoie une `Zone`
-    par paire qui satisfait ces conditions.
+    `meme_discours` sélectionne la portée : même discours en 1969, discours
+    différents en 1972. `intra_occurrence=False` exclut par défaut les paires
+    d'énoncés d'une même occurrence. `zones_directes=True` autorise des relations
+    de connecteurs différents, marquées `directe` pour les exclure des domaines.
 
     `regle` vaut `somme` ou `moyenne` pour combiner les deux proximités ;
     la comparaison à `borne` est stricte (`score > borne`). Avec
@@ -187,11 +188,15 @@ def zones_de_similitude(enonces: list[Enonce], relations: list[RelationBinaire],
     droite. `operateurs_exclus` liste les opérateurs ignorés ; par défaut,
     φα est exclu parce qu'il marque l'ordre, pas une dépendance.
 
-    Les choix et valeurs par défaut sont documentés par les décisions D1 à D8
+    Les choix et valeurs par défaut sont documentés par les décisions D1 à D10
     en tête du module.
     """
     if regle not in ("somme", "moyenne"):
         raise ValueError("regle doit valoir 'somme' ou 'moyenne'")
+    if version is not None:
+        if version not in ("1969", "1972"):
+            raise ValueError("version doit valoir '1969' ou '1972'")
+        meme_discours = version == "1969"
     # Permet de retrouver rapidement chaque énoncé à partir de son indice.
     par_indice = {e.indice: e for e in enonces}
 
@@ -202,14 +207,22 @@ def zones_de_similitude(enonces: list[Enonce], relations: list[RelationBinaire],
     zones = []
     # Chaque paire de relations est examinée une seule fois.
     for bx, by in combinations(relations, 2):
-        # Une zone exige le même opérateur, qui ne doit pas être exclu.
-        if bx.operateur != by.operateur or bx.operateur in operateurs_exclus:
+        if bx.operateur in operateurs_exclus or by.operateur in operateurs_exclus:
+            continue
+        if not zones_directes and bx.operateur != by.operateur:
             continue
         # Les relations ont la forme gi → dk et gj → dm.
         gi, gj = par_indice[bx.gauche], par_indice[by.gauche]
         dk, dm = par_indice[bx.droit], par_indice[by.droit]
-        # D7 : ignorer les paires dont les énoncés de gauche viennent du même discours.
-        if gi.discours and gi.discours == gj.discours:
+        discours_i = gi.occurrence or gi.discours if version == "1972" else gi.discours
+        discours_j = gj.occurrence or gj.discours if version == "1972" else gj.discours
+        meme = bool(discours_i) and discours_i == discours_j
+        if meme_discours and not meme:
+            continue
+        if not meme_discours and meme:
+            continue
+        oi, oj = gi.occurrence, gj.occurrence
+        if not intra_occurrence and oi and oi == oj:
             continue
         # Compare d'abord les énoncés de gauche.
         p1 = P(gi, gj)
@@ -220,5 +233,7 @@ def zones_de_similitude(enonces: list[Enonce], relations: list[RelationBinaire],
         # La zone est retenue uniquement si son score dépasse strictement la borne.
         score = p1 + p2 if regle == "somme" else (p1 + p2) / 2
         if score > borne:
-            zones.append(Zone((bx.gauche, by.gauche), bx.operateur, (bx.droit, by.droit), p1, p2, score))
+            directe = zones_directes and bx.operateur != by.operateur
+            operateur = bx.operateur if bx.operateur == by.operateur else f"{bx.operateur}/{by.operateur}"
+            zones.append(Zone((bx.gauche, by.gauche), operateur, (bx.droit, by.droit), p1, p2, score, directe))
     return zones

@@ -5,7 +5,7 @@ Il sert aussi bien à charger des tableaux de référence qu'à lire les fichier
 fournis par l'utilisateur dans l'interface.
 
 Format des tableaux :
-- énoncés : indice, F, D1, N1, V, ADV, PP, D2, N2_3 [, discours] ;
+- énoncés : indice, F, D1, N1, V, ADV, PP, D2, N2_3 [, discours, occurrence] ;
 - relations : E_i, operateur, E_j [, operateur_livre, colonne_livre]
   [, saturation (oui / vide), variante (0, 1, 2…)].
 
@@ -27,6 +27,7 @@ def _enonces(f, discours: str) -> list[Enonce]:
     # Le discours indiqué dans le fichier a priorité ; sinon on utilise la valeur fournie.
     return [
         Enonce(indice=int(ligne["indice"]), discours=ligne.get("discours") or discours,
+               occurrence=ligne.get("occurrence") or ligne.get("discours") or discours,
                **{c: ligne[c] for c in CASES})
         for ligne in csv.DictReader(f)
     ]

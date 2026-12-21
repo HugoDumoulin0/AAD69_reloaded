@@ -120,6 +120,9 @@ button.discret:hover, a.discret:hover { text-decoration-color: var(--encre); }
 .actions-globales > span { flex: 1; color: var(--ecart); font-style: italic; }
 .actions-globales > span + .principal { margin-left: 0; }
 .actions-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin: 1rem 0 0; }
+.cases-comparaison { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin: 1rem 0; }
+.cases-comparaison-globale { justify-content: center; font-weight: 600; }
+.cases-comparaison-globale button { font-weight: 600; }
 
 /* --- versions côte à côte : deux colonnes séparées d'un filet ----------------------------------- */
 .cote-a-cote { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -150,11 +153,50 @@ table.donnees { border-collapse: collapse; font-size: .95em; margin: 0 0 1rem; b
 .donnees tr.groupe th { font-style: italic; padding-top: .9rem; border-bottom: 1px solid var(--trait); }
 .donnees tbody:first-of-type tr.groupe th { padding-top: .4rem; }
 .debut { color: var(--gris); max-width: 48ch; }
+.zones-discours { margin: .9rem 0; }
+.zones-discours > summary { display: flex; align-items: baseline; gap: .75rem; margin: 0 0 .25rem; font-weight: 600; cursor: pointer; }
+.zones-discours-compte { color: var(--gris); font: italic .85rem var(--corps); }
+.zones-compactes { width: 100%; }
+.zones-compactes th, .zones-compactes td { padding-right: .9rem; }
+.zones-compactes th:first-child, .zones-compactes th:nth-child(3),
+.zones-compactes td:first-child, .zones-compactes td:nth-child(3) { width: 1%; white-space: nowrap; }
+.zone-marqueur { display: inline-block; margin: 0 0 0 .35rem; padding: .08rem .32rem; border: 1px solid var(--trait);
+  color: var(--ecart); font-size: .78em; line-height: 1.25; white-space: nowrap; vertical-align: .08em; }
 
 /* --- LE domaine, comme chez Pêcheux : colonnes de termes substituables entre barres -------------- */
 .domaine { margin: 0 0 1.8rem; }
 .domaine h3, .version .domaine h3 { font: 700 1.02rem/1.3 var(--titre); margin: 0 0 .7rem; }
 .domaine h3 span { font-weight: 400; font-style: italic; }
+.synthese { margin: .55rem 0 1.1rem; font: 14px/1.65 var(--listing); overflow-wrap: anywhere; }
+/* Annexe III (p. 125) : une grande parenthèse par position. */
+.tableau-p52 .parenthese { display: inline-flex; align-items: center; vertical-align: middle; margin: .15em .2em;
+  padding: .15em .45em; border-left: 1.5px solid currentColor; border-right: 1.5px solid currentColor;
+  border-radius: 1.1em / 50%; }
+/* Tableau interprété du manuel (p. 52) : variantes empilées entre deux barres verticales. */
+.tableau-p52 { margin: .55rem 0 1.1rem; font: 14px/1.5 var(--listing); white-space: nowrap; overflow-x: auto;
+  padding-bottom: .3rem; }
+.tableau-p52 .commun { margin: 0 .3em; vertical-align: middle; }
+.tableau-p52 .pile { display: inline-flex; flex-direction: column; justify-content: center; vertical-align: middle;
+  border-left: 1.5px solid currentColor; border-right: 1.5px solid currentColor; padding: .1em .35em; margin: .15em .15em; }
+.tableau-p52 .branche { display: block; padding: .05em 0; }
+details.p52 { margin: 0 0 1.1rem; }
+.tableau-p52.tableau-chaines { white-space: normal; overflow-x: visible; }
+.chaines-p124 { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 2.4em; }
+.colonne-p124 { min-width: 0; max-width: 100%; }
+.chaine-p124 { display: flex; flex-wrap: wrap; gap: .9em; margin: .35em 0; }
+.chaine-p124 .paire { display: inline-flex; flex-direction: column; align-items: center; min-width: 2.6em;
+  padding: .1em .4em; border-left: 1.5px solid currentColor; border-right: 1.5px solid currentColor;
+  border-radius: 1em / 50%; }
+.position-p125 { border-collapse: separate; border-spacing: 0; margin: .4em 0;
+  border-left: 1.5px solid currentColor; border-right: 1.5px solid currentColor; border-radius: 1.2em / 50%; }
+.position-p125 th, .position-p125 td { padding: .05em .55em; border: 0; font-weight: normal; text-align: left; }
+.position-p125 th:first-child { padding-left: .9em; }
+.position-p125 td:last-child { padding-right: .9em; }
+table.position { border-collapse: collapse; margin: .4rem 0; font: 13px/1.45 var(--listing); }
+table.position caption { text-align: left; font: italic 14px/1.5 var(--texte); }
+table.position th, table.position td { padding: .18rem .45rem; border-bottom: 1px solid var(--trait); text-align: left; }
+table.position thead th { border-bottom: 1px solid var(--encre); }
+table.position tbody th { font-weight: 400; color: var(--gris); text-align: right; }
 .paradigme { display: flex; flex-wrap: wrap; align-items: center; row-gap: .8rem; }
 .colonne { border-left: 1.5px solid var(--encre); border-right: 1.5px solid var(--encre); padding: .15rem .8rem;
   font: 15px/1.75 var(--listing); white-space: nowrap; }
@@ -219,6 +261,7 @@ select, input[type="number"], input[type="text"], input:not([type]) { border: 1p
   background: var(--feuille); padding: .2rem .4rem; }
 textarea { width: 100%; border: 1px solid var(--gris); border-radius: 0; background: var(--feuille); padding: .5rem .6rem;
   line-height: 1.5; resize: vertical; }
+.carte-discours textarea[data-hauteur-auto] { min-height: 6rem; max-height: 28rem; overflow-y: auto; resize: none; }
 textarea:focus, input:focus, select:focus { border-color: var(--encre); outline: 1px solid var(--encre); }
 
 /* --- comparaison : détail d'une proximité -------------------------------------------------------- */
@@ -292,6 +335,9 @@ pre.listing { font: 13.5px/1.6 var(--listing); border-left: 2px solid var(--trai
 .liste-discours { list-style: none; margin: 0 0 1rem; padding: 0; border-top: 1px solid var(--encre); max-width: 60rem; }
 .liste-discours li { display: grid; grid-template-columns: minmax(7rem, max-content) 3rem minmax(0, 1fr); align-items: baseline; gap: .8rem;
   padding: .3rem 0; border-bottom: 1px solid var(--trait); }
+.liste-discours .nom-discours { grid-column: 1; }
+.liste-discours .taille-discours { grid-column: 2; }
+.liste-discours .extrait-discours { grid-column: 3; }
 .nom-discours { font: 700 .95rem var(--listing); }
 .taille-discours { color: var(--gris); text-align: right; font-variant-numeric: tabular-nums; }
 .extrait-discours { color: var(--gris); font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -499,7 +545,9 @@ form.regroupement input, form.regroupement select { width: 7rem; font-style: nor
   .suggestions-phrase { margin-left: 0; }
   .proposition-carte dl { grid-template-columns: 1fr; gap: 0; }
   .liste-discours li { grid-template-columns: auto auto; }
-  .extrait-discours { grid-column: 1 / -1; }
+  .liste-discours .nom-discours { grid-column: 1; grid-row: 1; }
+  .liste-discours .taille-discours { grid-column: 2; grid-row: 1; }
+  .liste-discours .extrait-discours { grid-column: 1 / -1; grid-row: 2; }
   .actions-globales > .principal { margin-left: 0; }
 }
 

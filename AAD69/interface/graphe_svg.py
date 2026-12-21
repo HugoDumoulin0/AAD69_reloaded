@@ -153,16 +153,20 @@ def graphe_svg(
     operateurs: set[str] | None = None,
     mode: str = "boites",
 ) -> str:
-    """Dessine les énoncés et relations d'un discours dans un fragment SVG.
+    """Dessine les énoncés et relations d'une occurrence ou d'une partition.
 
-    `operateurs` (optionnel) restreint les relations dessinées. Les nœuds du
-    discours restent visibles pour conserver le contexte. Dans l'interface, le
-    filtrage se fait côté client avec les classes op-XXX (voir app.js).
+    `operateurs` (optionnel) restreint les relations dessinées. Les nœuds de la
+    sélection restent visibles pour conserver le contexte. Une occurrence est
+    prioritaire si son nom correspond aussi à une partition.
+    Dans l'interface, le filtrage se fait côté client avec les classes op-XXX (voir app.js).
     `mode` choisit entre les boîtes avec libellé et les cercles numérotés
     (livre 1969, p. 116), dont le libellé reste disponible au survol.
     """
     v = res.reglages.version
-    enonces = [e for e in res.corpus.enonces if e.discours == discours]
+    par_occurrence = [
+        e for e in res.corpus.enonces if (e.occurrence or e.discours) == discours
+    ]
+    enonces = par_occurrence or [e for e in res.corpus.enonces if e.discours == discours]
     if not enonces:
         return ""
     # Ne garde que les relations dont les deux énoncés appartiennent au discours.
